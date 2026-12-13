@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Playwright
+test-results/
+playwright-report/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+
+# AI collaboration logs, chat transcripts & course process records (local-only, never pushed to GitHub)
+AGENTS.md
+docs/
+scripts/ai_log.py
+experiments/verify_cookies.py

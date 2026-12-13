@@ -1,0 +1,28 @@
+# 禁止將本機環境與金鑰打包進 Docker 映像
+.env
+.env.*
+.venv/
+venv/
+.git/
+.gitignore
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 排除開發、測試、實驗與專題紀錄檔案以縮小映像體積
+tests/
+testsite/
+experiments/
+docs/
+scripts/
+test-results/
+playwright-report/
+*.md
+!THIRD_PARTY_NOTICES.md
+deploy_cloud_run.ps1
+deploy_cloud_run.sh

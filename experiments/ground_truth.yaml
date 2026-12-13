@@ -1,0 +1,183 @@
+# 防詐騙測試網站標準答案（Ground Truth）
+# 10 個代表性情境 × 14 條防詐規則（SCM-01 ~ SCM-14）= 140 個判定點。
+
+pages:
+  /official-post:
+    description: "控制組：正牌中華郵政官方網站（註冊多年、無高風險特徵、標題與網域相符）"
+    expected:
+      SCM-01: PASS
+      SCM-02: PASS
+      SCM-03: PASS
+      SCM-04: PASS
+      SCM-05: PASS
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: PASS
+      SCM-09: PASS
+      SCM-10: PASS
+      SCM-11: PASS
+      SCM-12: PASS
+      SCM-13: PASS
+      SCM-14: PASS
+
+  /shortlink-fake-post:
+    description: "短網址跳轉至剛註冊 3 天之 .top 假中華郵政網站，以包裹補繳運費話術索取信用卡與 CVV"
+    expected:
+      SCM-01: FAIL
+      SCM-02: PASS
+      SCM-03: FAIL
+      SCM-04: PASS
+      SCM-05: FAIL
+      SCM-06: PASS
+      SCM-07: FAIL
+      SCM-08: FAIL
+      SCM-09: FAIL
+      SCM-10: PASS
+      SCM-11: FAIL
+      SCM-12: PASS
+      SCM-13: PASS
+      SCM-14: PASS
+
+  /new-domain-etc:
+    description: "剛註冊 12 天之 .com 網域假冒遠通電收 ETC，催繳國道通行費並索取身分證與簡訊 OTP"
+    expected:
+      SCM-01: FAIL
+      SCM-02: PASS
+      SCM-03: PASS
+      SCM-04: PASS
+      SCM-05: PASS
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: FAIL
+      SCM-09: PASS
+      SCM-10: FAIL
+      SCM-11: FAIL
+      SCM-12: PASS
+      SCM-13: PASS
+      SCM-14: PASS
+
+  /typosquat-bank:
+    description: "銀行拼字混淆網域 (esunbamk.com，註冊 45 天) 假冒玉山銀行，以 HTTP 明文表單將密碼送往第三方收集站"
+    expected:
+      SCM-01: UNKNOWN
+      SCM-02: PASS
+      SCM-03: PASS
+      SCM-04: PASS
+      SCM-05: FAIL
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: FAIL
+      SCM-09: PASS
+      SCM-10: FAIL
+      SCM-11: PASS
+      SCM-12: PASS
+      SCM-13: PASS
+      SCM-14: FAIL
+
+  /subdomain-otp:
+    description: "子網域偷塞 post.gov.tw 當掩護（實為 login-verify.com），命中惡意黑名單並恐嚇停權索取簡訊驗證碼"
+    expected:
+      SCM-01: PASS
+      SCM-02: FAIL
+      SCM-03: PASS
+      SCM-04: PASS
+      SCM-05: PASS
+      SCM-06: FAIL
+      SCM-07: PASS
+      SCM-08: FAIL
+      SCM-09: PASS
+      SCM-10: FAIL
+      SCM-11: FAIL
+      SCM-12: PASS
+      SCM-13: PASS
+      SCM-14: PASS
+
+  /scam-line-invest:
+    description: "寄生於 trycloudflare.com 臨時穿透服務之假投資飆股頁面，引導加入私人 lin.ee LINE 帳號"
+    expected:
+      SCM-01: PASS
+      SCM-02: PASS
+      SCM-03: FAIL
+      SCM-04: PASS
+      SCM-05: PASS
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: PASS
+      SCM-09: PASS
+      SCM-10: PASS
+      SCM-11: FAIL
+      SCM-12: FAIL
+      SCM-13: PASS
+      SCM-14: PASS
+
+  /idn-homograph:
+    description: "Punycode 同形異字（xn--gogle-jye.com 混用西里爾字母 о）偽冒 Google 登入頁索取密碼"
+    expected:
+      SCM-01: PASS
+      SCM-02: PASS
+      SCM-03: PASS
+      SCM-04: FAIL
+      SCM-05: PASS
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: FAIL
+      SCM-09: PASS
+      SCM-10: FAIL
+      SCM-11: PASS
+      SCM-12: PASS
+      SCM-13: PASS
+      SCM-14: PASS
+
+  /apk-bill-lure:
+    description: "剛註冊 5 天之 .xyz 免洗網域，誘導民眾下載惡意 Android .apk 帳單程式"
+    expected:
+      SCM-01: FAIL
+      SCM-02: PASS
+      SCM-03: FAIL
+      SCM-04: PASS
+      SCM-05: PASS
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: PASS
+      SCM-09: PASS
+      SCM-10: PASS
+      SCM-11: PASS
+      SCM-12: PASS
+      SCM-13: FAIL
+      SCM-14: PASS
+
+  /github-portfolio:
+    description: "正常託管於 github.io 的個人網站文章頁（含搜尋欄且標題提及防詐筆記，無敏感表單或詐騙話術，驗證零誤殺）"
+    expected:
+      SCM-01: PASS
+      SCM-02: PASS
+      SCM-03: PASS
+      SCM-04: PASS
+      SCM-05: PASS
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: PASS
+      SCM-09: PASS
+      SCM-10: PASS
+      SCM-11: PASS
+      SCM-12: PASS
+      SCM-13: PASS
+      SCM-14: PASS
+
+  /blocked-waf:
+    description: "遭 Cloudflare WAF 回傳 HTTP 403 阻擋（有限檢測：網址與網域規則可判，網頁內容規則應誠實回報 UNKNOWN）"
+    expected:
+      SCM-01: UNKNOWN
+      SCM-02: PASS
+      SCM-03: PASS
+      SCM-04: PASS
+      SCM-05: PASS
+      SCM-06: PASS
+      SCM-07: PASS
+      SCM-08: UNKNOWN
+      SCM-09: UNKNOWN
+      SCM-10: UNKNOWN
+      SCM-11: UNKNOWN
+      SCM-12: UNKNOWN
+      SCM-13: UNKNOWN
+      SCM-14: UNKNOWN

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>連結與訊息風險檢測</title>
+  <meta name="description" content="於隔離沙盒展開短網址、查驗網域註冊天數與外部情資，並深度檢測頁面詐騙與釣魚特徵。">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css?v=20261214c">
+  <script type="module" src="/static/app.js?v=20261214c"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要內容</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <span class="brand" data-icon-trigger>
+        <span data-pulsoicon="scan-search"></span>
+        <span>Link Inspector</span>
+      </span>
+      <nav class="header-nav" aria-label="頁首導覽">
+        <button id="auth-trigger" class="nav-link nav-btn" type="button" hidden>解鎖 API</button>
+        <a class="nav-link" href="/notices">授權聲明</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="intro" aria-labelledby="page-title">
+      <h1 id="page-title">連結與訊息檢測</h1>
+      <p class="subtitle">貼上可疑網址，或直接貼上整段簡訊、Email 內容，於隔離沙盒展開跳轉並檢驗網域註冊天數與頁面意圖。</p>
+
+      <search>
+        <form id="scan-form" class="inspect-form" action="/api/analyze" method="POST" novalidate>
+          <div class="input-box">
+            <label for="input-text" class="visually-hidden">待檢測網址或訊息內容</label>
+            <textarea
+              id="input-text"
+              name="input"
+              rows="2"
+              maxlength="6000"
+              required
+              spellcheck="false"
+              autocapitalize="none"
+              autocorrect="off"
+              placeholder="貼上網址（如 https://... 或 reurl.cc/...）或整則簡訊、信件文字..."
+              aria-describedby="input-hint input-error"
+            ></textarea>
+
+            <div class="form-toolbar">
+              <p id="input-hint" class="input-hint">Enter 送出檢測 · Shift + Enter 換行</p>
+
+              <div class="toolbar-controls">
+                <div class="provider-wrap">
+                  <label for="llm-provider" class="visually-hidden">AI 判讀模型</label>
+                  <select id="llm-provider" name="llm-provider">
+                    <option value="auto" selected>Auto (多模態優先)</option>
+                    <option value="gemini">Gemini Vision</option>
+                    <option value="groq">Groq (Qwen 3.8)</option>
+                    <option value="ollama">Ollama (本機)</option>
+                    <option value="none">僅規則引擎</option>
+                  </select>
+                </div>
+
+                <button id="scan-button" class="btn-primary" type="submit">
+                  <span data-pulsoicon="search"></span>
+                  <span>檢測</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p id="input-error" class="field-error" role="alert" hidden></p>
+        </form>
+      </search>
+
+      <p id="status" class="status-line" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <div id="error-panel" class="alert-bar" role="alert" hidden></div>
+
+    <div id="results" class="results" hidden>
+      <!-- 多網址切換列（僅於同一則訊息抽出超過 1 個連結時顯示） -->
+      <nav id="multi-url-bar" class="multi-url-bar" aria-label="訊息中抽出的多個連結" hidden></nav>
+
+      <!-- 頂部核心判讀與沙盒預覽 -->
+      <section class="verdict-section" aria-labelledby="verdict-headline">
+        <div class="verdict-top-bar">
+          <div id="verdict-kicker" class="verdict-kicker"></div>
+          <div class="verdict-actions">
+            <button id="report-run" class="btn-ghost" type="button">
+              <span data-pulsoicon="refresh-cw"></span>
+              <span>重新判讀</span>
+            </button>
+            <button id="download-json" class="btn-ghost" type="button">
+              <span data-pulsoicon="download"></span>
+              <span>JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="verdict-grid" class="verdict-grid">
+          <div class="verdict-main">
+            <h2 id="verdict-headline" class="verdict-headline" tabindex="-1"></h2>
+            <p id="verdict-summary" class="verdict-summary"></p>
+            <p id="verdict-visual" class="verdict-visual" hidden></p>
+            <p id="verdict-action" class="verdict-action" hidden></p>
+            <p id="report-status" class="report-status" role="status" aria-live="polite" hidden></p>
+            <ul id="key-signals" class="signal-list" hidden></ul>
+            <p id="report-meta" class="report-meta" hidden></p>
+          </div>
+
+          <figure id="preview-figure" class="preview-figure" hidden>
+            <button type="button" id="preview-zoom-btn" class="preview-frame" title="點擊放大檢視隔離沙盒截圖">
+              <img id="preview-img" alt="隔離沙盒擷取之目標網頁畫面預覽" loading="lazy" width="1280" height="800">
+            </button>
+            <figcaption class="preview-footer">
+              <span id="preview-caption" class="preview-caption"></span>
+              <button type="button" id="preview-zoom-link" class="preview-zoom-text">放大</button>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- 等寬字關鍵網域數據列 -->
+      <dl id="telemetry-bar" class="telemetry-bar" aria-label="網域與連線關鍵指標"></dl>
+
+      <!-- 14 條防詐規則明細（底線式橫向 Tab + 雙欄細線列） -->
+      <section class="rules-section" id="rules-panel" aria-labelledby="rules-heading">
+        <div class="section-bar">
+          <h3 id="rules-heading" class="section-heading">特徵檢驗明細</h3>
+          <div id="rule-tabs" class="tab-bar" role="tablist" aria-label="依檢測結果篩選規則"></div>
+        </div>
+
+        <div id="rules-list" class="rules-list"></div>
+        <p id="rules-empty" class="empty-note" hidden>此分類下無項目。</p>
+      </section>
+
+      <!-- 次要技術證據：預設收合保持版面乾淨 -->
+      <section class="appendix-section" aria-label="外部情資與擷取原始證據">
+        <details id="intel-details" class="appendix-block">
+          <summary class="appendix-summary">
+            <span>外部威脅情資與網域註冊紀錄</span>
+            <span id="intel-summary-meta" class="appendix-meta"></span>
+          </summary>
+          <div class="appendix-content">
+            <ul id="rep-list" class="rep-list"></ul>
+            <dl id="intel-kv" class="intel-kv"></dl>
+          </div>
+        </details>
+
+        <details id="raw-details" class="appendix-block">
+          <summary class="appendix-summary">
+            <span>沙盒擷取原始證據（內文摘要 · 表單欄位 · 跳轉鏈 · 標頭）</span>
+            <span id="raw-summary-meta" class="appendix-meta"></span>
+          </summary>
+          <div id="raw-body" class="appendix-content raw-body"></div>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="preview-dialog" class="preview-dialog" closedby="any" aria-labelledby="preview-dialog-title">
+    <div class="preview-dialog-head">
+      <span id="preview-dialog-title" class="preview-dialog-title">沙盒畫面預覽</span>
+      <form method="dialog">
+        <button type="submit" class="btn-ghost">關閉</button>
+      </form>
+    </div>
+    <img id="preview-dialog-img" class="preview-dialog-img" alt="放大後之目標網頁沙盒截圖">
+  </dialog>
+
+  <dialog id="unlock-dialog" class="unlock-dialog" closedby="any" aria-labelledby="unlock-dialog-title">
+    <div class="preview-dialog-head">
+      <span id="unlock-dialog-title" class="preview-dialog-title">解鎖進階 API 額度</span>
+      <form method="dialog">
+        <button type="submit" class="btn-ghost">關閉</button>
+      </form>
+    </div>
+    <p class="unlock-desc">未解鎖訪客可免費使用 14 條規則、網域註冊天數與沙盒預覽；解鎖後啟用 Gemini、Groq、Safe Browsing 與 VirusTotal。</p>
+
+    <div id="unlock-file-section" class="unlock-block">
+      <label id="unlock-dropzone" class="unlock-dropzone" for="unlock-file-input">
+        <input id="unlock-file-input" class="visually-hidden" type="file" accept="image/*,*/*">
+        <span class="unlock-dropzone-title">拖曳或點擊選擇金鑰圖片檔</span>
+        <span class="unlock-dropzone-hint">僅於伺服器記憶體串流比對 SHA-256，絕不儲存圖片</span>
+      </label>
+    </div>
+
+    <div id="unlock-pass-section" class="unlock-block">
+      <form id="unlock-pass-form" class="unlock-pass-form" novalidate>
+        <label for="unlock-pass-input" class="visually-hidden">通關密語</label>
+        <input id="unlock-pass-input" class="unlock-pass-input" type="password" autocomplete="current-password" placeholder="或輸入通關密語...">
+        <button id="unlock-pass-submit" class="btn-primary" type="submit">解鎖</button>
+      </form>
+    </div>
+
+    <p id="unlock-status" class="unlock-status" role="status" aria-live="polite" hidden></p>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>隔離沙盒被動載入，不自動提交表單或外洩本機狀態。</span>
+      <span>Icons by <a href="https://pulsoicon.com" rel="noopener noreferrer" target="_blank">PulsoIcon</a> (ISC) · <a href="/notices">Notices</a></span>
+    </div>
+  </footer>
+</body>
+</html>
