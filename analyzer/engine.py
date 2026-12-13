@@ -1,4 +1,4 @@
-"""防詐騙連結與訊息深度分析引擎入口（整合輸入解析、Playwright 沙盒、網域年齡／情資、14 條規則與多模態 LLM）。
+"""防詐騙連結與訊息深度分析引擎入口（整合輸入解析、Playwright 無頭瀏覽器、網域年齡／情資、14 條規則與多模態 LLM）。
 
 用法：
     python -m analyzer.engine "https://example.com"
@@ -20,7 +20,7 @@ from analyzer.llm import generate_security_report
 from analyzer.reputation import ReputationBlock, check_domain_reputation, summarize_domain_intel
 from analyzer.rules import evaluate_all_rules
 from analyzer.rules.brands import is_any_official_domain
-from analyzer.scanner import scan_url
+from analyzer.scanner import redact_url, redact_urls_in_text, scan_url
 
 
 def determine_audit_completeness(scan_data: dict) -> tuple[str, str]:
@@ -31,7 +31,7 @@ def determine_audit_completeness(scan_data: dict) -> tuple[str, str]:
     if scan_data.get("download_triggered"):
         dl = scan_data["download_triggered"]
         fname = dl.get("filename") or dl.get("url") or "未知檔案"
-        return "COMPLETE", f"連結直接觸發檔案下載（{fname}），沙盒已自動阻斷下載並完成特徵記錄。"
+        return "COMPLETE", f"連結直接觸發檔案下載（{fname}），無頭瀏覽器已自動取消下載並完成特徵記錄。"
 
     status = scan_data.get("status_code")
     headers = scan_data.get("response_headers") or {}
@@ -64,7 +64,7 @@ def determine_audit_completeness(scan_data: dict) -> tuple[str, str]:
         title_str = str(dom.get("title") or "").lower()
         is_generic_404 = "404" in title_str or "not found" in title_str or len(vis_text) < 120
         if "html" in ctype and not is_generic_404:
-            return "COMPLETE", "目標雖回傳 HTTP 404（常見於單頁應用路由），但沙盒已成功渲染並擷取完整頁面內容。"
+            return "COMPLETE", "目標雖回傳 HTTP 404（常見於單頁應用路由），但無頭瀏覽器已成功渲染並擷取頁面內容摘要。"
 
     if status is None or status == 204 or status >= 400:
         return (
@@ -78,7 +78,7 @@ def determine_audit_completeness(scan_data: dict) -> tuple[str, str]:
             f"目標回傳非網頁文件類型（{ctype}），僅完成網域與網址層級檢測。",
         )
 
-    return "COMPLETE", "已於隔離沙盒完整載入頁面並擷取文字、表單與跳轉路徑。"
+    return "COMPLETE", "已於無頭瀏覽器完成載入並擷取頁面文字摘要、表單與跳轉路徑。"
 
 
 def compute_verdict_overview(
@@ -130,7 +130,7 @@ def compute_verdict_overview(
                 "risk_level": "LOW",
                 "label": "低風險 · 已核實官方組織（受網站防護阻擋）",
                 "headline": f"已核實為正式機構網域（{entity_name}），頁面啟用防機器人保護",
-                "summary": f"目標網站啟用 WAF 或防自動化防護以致沙盒無法讀取網頁內文，但主網域已穩定註冊約 {years} 年、通過所有外部防詐情資比對，{cert_note}，未發現詐騙特徵。",
+                "summary": f"目標網站啟用 WAF 或防自動化防護以致無頭瀏覽器無法讀取網頁內文，但主網域已穩定註冊約 {years} 年、通過所有外部防詐情資比對，{cert_note}，未發現詐騙特徵。",
             }
 
     if len(fails) == 1 or len(unknowns) >= 2 or audit_completeness in ("LIMITED", "FAILED"):
@@ -181,6 +181,7 @@ def analyze_input(
 
     # 純訊息文字模式（無網址）
     if parsed.input_mode == "message_only" or not parsed.primary_url:
+        redacted_message = redact_urls_in_text(parsed.message_text)
         completeness = "MESSAGE_ONLY"
         completeness_reason = "輸入內容未包含網址，已針對訊息文字進行詐騙話術與通訊軟體導流分析。"
         empty_scan: dict[str, Any] = {
@@ -209,7 +210,7 @@ def analyze_input(
         }
         ctx = {
             "input_mode": "message_only",
-            "message_text": parsed.message_text,
+            "message_text": redacted_message,
             "extracted_urls": [],
             "audit_completeness": completeness,
             "completeness_reason": completeness_reason,
@@ -222,7 +223,7 @@ def analyze_input(
         counts = Counter(f.verdict for f in findings)
         result = {
             "input_mode": "message_only",
-            "message_text": parsed.message_text,
+            "message_text": redacted_message,
             "extracted_urls": [],
             "audit_completeness": completeness,
             "completeness_reason": completeness_reason,
@@ -249,10 +250,17 @@ def analyze_input(
         override = target_url_override.strip()
         if override in parsed.extracted_urls:
             target_url = override
-        elif override.startswith(("http://", "https://")):
-            target_url = override
+        else:
+            matched_redacted = next(
+                (orig_u for orig_u in parsed.extracted_urls if (redact_url(orig_u) or orig_u) == override),
+                None,
+            )
+            if matched_redacted:
+                target_url = matched_redacted
+            elif override.startswith(("http://", "https://")):
+                target_url = override
 
-    # Stage 1：先在隔離沙盒展開短網址／跳轉鏈並擷取頁面內容與截圖
+    # Stage 1：先於無頭瀏覽器展開短網址／跳轉鏈並擷取頁面摘要與首屏截圖
     scan_data = scan_url(
         target_url,
         timeout_ms=timeout_ms,
@@ -299,11 +307,15 @@ def analyze_input(
 
     completeness, completeness_reason = determine_audit_completeness(scan_data)
 
+    redacted_message = redact_urls_in_text(parsed.message_text)
+    redacted_urls = [redact_url(u) or u for u in parsed.extracted_urls]
+    redacted_selected = redact_url(target_url) or target_url
+
     # Stage 3：執行 14 條防詐騙規則（即使網頁連線失敗或 403，網址結構、網域年齡與簡訊文字規則仍照常判定）
     eval_context = {
         "input_mode": parsed.input_mode,
-        "message_text": parsed.message_text,
-        "extracted_urls": parsed.extracted_urls,
+        "message_text": redacted_message,
+        "extracted_urls": redacted_urls,
         "audit_completeness": completeness,
         "completeness_reason": completeness_reason,
         "scan": scan_data,
@@ -321,9 +333,9 @@ def analyze_input(
     counts = Counter(f.verdict for f in findings)
     result = {
         "input_mode": parsed.input_mode,
-        "message_text": parsed.message_text,
-        "extracted_urls": parsed.extracted_urls,
-        "selected_url": target_url,
+        "message_text": redacted_message,
+        "extracted_urls": redacted_urls,
+        "selected_url": redacted_selected,
         "audit_completeness": completeness,
         "completeness_reason": completeness_reason,
         "verdict_overview": compute_verdict_overview(

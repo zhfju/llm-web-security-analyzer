@@ -1,7 +1,7 @@
 """多引擎與多模態 LLM 防詐騙交叉判讀模組（支援 Gemini Vision 看圖識破偽冒官網、Groq 與本機 Ollama）。
 
 支援三種推理後端：
-1. `gemini` : Google AI Studio 多模態模型（預設 `gemini-3-flash-preview`，可同步檢視沙盒網頁截圖與結構化證據）
+1. `gemini` : Google AI Studio 多模態模型（預設 `gemini-3-flash-preview`，可同步檢視無頭瀏覽器首屏截圖與結構化證據）
 2. `groq`   : Groq Cloud 高速推論模型（預設 `qwen/qwen3.8-27b`，以結構化文字與網域情資高速推理）
 3. `ollama` : 本機離線模型（預設 `qwen2.5:7b`，連往 http://127.0.0.1:11434，資料完全不出本機）
 
@@ -376,7 +376,7 @@ def generate_security_report(
     model: str | None = None,
     include_domain_intel: bool = True,
 ) -> dict[str, Any]:
-    """根據沙盒擷取證據、網域註冊天數、14 條防詐規則與網頁截圖，產生冷靜精準的防詐判讀報告。"""
+    """根據無頭瀏覽器擷取證據、網域註冊天數、14 條防詐規則與首屏網頁截圖，產生冷靜精準的防詐判讀報告。"""
     payload = _build_compact_evidence_payload(analysis_result, include_domain_intel=include_domain_intel)
     non_pass_ids = {
         str(f.get("rule_id"))
@@ -389,7 +389,7 @@ def generate_security_report(
 
     system_prompt = (
         "你是一位冷靜、客觀、精準的防詐騙與網路釣魚分析專家。使用者貼上了一段從簡訊、Email 或通訊軟體收到的連結或訊息，"
-        "系統已在隔離沙盒展開跳轉、查詢網域註冊天數（RDAP/WHOIS）與 5 大威脅情資、擷取網頁內文與表單欄位，並執行 SCM-01 至 SCM-14 共 14 條防詐規則。\n"
+        "系統已透過獨立無頭瀏覽器展開跳轉、查詢網域註冊天數（RDAP/WHOIS）與 5 大威脅情資、擷取網頁內文摘要與表單欄位，並執行 SCM-01 至 SCM-14 共 14 條防詐規則。\n"
         "請綜合所有證據進行交叉推理（例如：網域剛註冊幾天卻自稱郵局或銀行、透過短網址跳往 .top 免洗網域並索取信用卡或 OTP、引導加入私人 LINE 等），"
         "用一般人一眼就懂、同時乾淨不囉嗦的繁體中文（台灣用語）給出判讀。\n"
         "寫作與安全規範：\n"

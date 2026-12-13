@@ -709,7 +709,7 @@ button:disabled {
   color: var(--muted);
 }
 
-/* Sandbox Preview Screenshot */
+/* Viewport Preview Screenshot */
 .preview-figure {
   display: grid;
   gap: 0.45rem;

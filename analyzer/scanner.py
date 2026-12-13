@@ -1,11 +1,12 @@
-"""Playwright 隔離沙盒深度擷取模組（防詐騙與反釣魚專用版）。
+"""Playwright 獨立無頭瀏覽器深度擷取模組（防詐騙與反釣魚專用版）。
 
-本模組在完全被動、無狀態的無頭 Chromium 沙盒中開啟可疑連結：
-- 阻擋非唯讀自動請求（僅放行 GET / HEAD），絕不自動提交表單、不帶入使用者任何本機 Cookie 或外掛。
+本模組以 Playwright 無狀態、一次性的無頭 Chromium 工作階段（Ephemeral BrowserContext）開啟可疑連結：
+- 本機環境保留 Chromium 預設行程沙盒，僅於 Cloud Run／Docker 容器環境改採容器隔離搭配 --no-sandbox。
+- 阻擋非唯讀自動請求（僅放行 GET / HEAD / OPTIONS），絕不自動提交表單、不帶入使用者日常瀏覽器的 Cookie 或外掛。
 - 追蹤 HTTP 3xx 跳轉鏈與前端延遲跳轉（Meta Refresh / JavaScript Location Redirect），揪出短網址背後的最終落地網域。
-- 深入擷取防詐關鍵證據：網頁標題、主副標題、可見內文話術、所有輸入欄位（含信用卡/CVV/OTP/身分證/密碼標籤）、
+- 深入擷取防詐關鍵證據：網頁標題、主副標題、可見內文摘要（上限 1800 字）、輸入欄位（含信用卡/CVV/OTP/身分證/密碼標籤）、
   按鈕文字、通訊軟體導流連結（LINE / Telegram / WhatsApp）與圖片品牌替代文字。
-- 拍攝安全隔離預覽截圖（JPEG Base64），供長輩安全檢視網頁外觀，並供多模態 Gemini 模型「看圖識破偽冒官網」。
+- 拍攝首屏視窗預覽截圖（1280×800 JPEG Base64），供使用者安全檢視網頁外觀，並供多模態 Gemini 模型進行視覺交叉判讀。
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ import argparse
 import base64
 from datetime import datetime, timezone
 import json
+import os
+from pathlib import Path
 import re
 import sys
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
@@ -28,8 +31,34 @@ SENSITIVE_PARAM_PATTERN = re.compile(
 )
 
 _INLINE_SECRET_RE = re.compile(
-    r"(AIza[0-9A-Za-z_-]{35}|gsk_[0-9A-Za-z]{20,}|Bearer\s+[A-Za-z0-9._\-]{20,})"
+    r"(AIza[0-9A-Za-z_-]{35}|gsk_[0-9A-Za-z]{20,}|AQ\.[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._\-]{20,})"
 )
+
+_TEXT_URL_RE = re.compile(
+    r"https?://(?:<REDACTED>|[^\s<>\"'`\u3000\u3001\u3002\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\u300c\u300d\u300e\u300f\u3010\u3011])+",
+    re.IGNORECASE,
+)
+
+
+def _is_container_env() -> bool:
+    """判斷是否執行於 Cloud Run 或 Docker 容器環境（或明確指定停用 Chromium 內部沙盒）。"""
+    return bool(
+        os.environ.get("K_SERVICE")
+        or os.environ.get("PLAYWRIGHT_NO_SANDBOX") == "1"
+        or Path("/.dockerenv").exists()
+    )
+
+
+def _chromium_launch_args() -> list[str]:
+    """依執行環境決定 Chromium 啟動參數：本機保留 Chromium 原生沙盒，容器環境才附加相容參數。"""
+    if _is_container_env():
+        return [
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+        ]
+    return []
 
 
 def redact_url(url: str | None) -> str | None:
@@ -63,10 +92,47 @@ def redact_set_cookie(raw_cookie: str) -> str:
     return ";".join(parts)
 
 
+def redact_set_cookie_header(raw_header: str) -> str:
+    """遮蔽單筆或多筆以換行合併之 Set-Cookie 回應標頭值。"""
+    if not raw_header:
+        return raw_header
+    return "\n".join(redact_set_cookie(line) for line in raw_header.splitlines())
+
+
+def redact_response_headers(headers: dict[str, str]) -> dict[str, str]:
+    """遮蔽回應標頭中可能含敏感憑證的 Set-Cookie 與 Location 參數值。"""
+    cleaned: dict[str, str] = {}
+    for k, v in headers.items():
+        kl = k.lower()
+        if kl == "set-cookie":
+            cleaned[k] = redact_set_cookie_header(v)
+        elif kl == "location":
+            cleaned[k] = redact_url(v) or v
+        else:
+            cleaned[k] = scrub_text_secrets(v)
+    return cleaned
+
+
 def scrub_text_secrets(text: str) -> str:
     if not text:
         return ""
     return _INLINE_SECRET_RE.sub("<REDACTED>", text)
+
+
+_BARE_SENSITIVE_QUERY_RE = re.compile(
+    r"([?&][A-Za-z0-9._-]*(?:token|key|secret|password|passwd|pwd|auth|session|sid|code|jwt|ticket)[A-Za-z0-9._-]*=)"
+    r"[^&\s<>\"'`#\u3000\u3001\u3002\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\u300c\u300d\u300e\u300f\u3010\u3011]+",
+    re.IGNORECASE,
+)
+
+
+def redact_urls_in_text(text: str) -> str:
+    """遮蔽文字內所有網址（含省略協定之裸網址）的敏感查詢參數值，以及內嵌 API 金鑰／Bearer Token。"""
+    if not text:
+        return ""
+    redacted = _TEXT_URL_RE.sub(lambda m: redact_url(m.group(0)) or m.group(0), text)
+    redacted = _BARE_SENSITIVE_QUERY_RE.sub(r"\1<REDACTED>", redacted)
+    return scrub_text_secrets(redacted)
 
 
 def build_redirect_chain(final_response: Response, redact: bool = True) -> list[dict]:
@@ -302,7 +368,7 @@ def scan_url(
     allowed_local_origins: set[str] | None = None,
     capture_screenshot: bool = True,
 ) -> dict:
-    """在隔離沙盒載入目標網址，展開跳轉鏈、深度擷取頁面語意與表單特徵，並拍攝安全預覽截圖。"""
+    """在獨立無狀態無頭瀏覽器載入目標網址，展開跳轉鏈、擷取頁面語意與表單特徵，並拍攝首屏預覽截圖。"""
     if not target_url.startswith(("http://", "https://")) and "://" not in target_url:
         target_url = "https://" + target_url
 
@@ -345,7 +411,7 @@ def scan_url(
             blocked_requests.append({
                 "url": redact_url(req.url),
                 "resource_type": req.resource_type,
-                "reason": f"被動安全沙盒已攔截自動發出的 {req.method} 請求",
+                "reason": f"被動無頭瀏覽器已攔截自動發出的 {req.method} 請求",
             })
             route.abort("accessdenied")
             return
@@ -374,12 +440,7 @@ def scan_url(
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=[
-                "--no-sandbox",
-                "--disable-setuid-sandbox",
-                "--disable-dev-shm-usage",
-                "--disable-gpu",
-            ],
+            args=_chromium_launch_args(),
         )
         context = browser.new_context(
             viewport={"width": 1280, "height": 800},
@@ -501,7 +562,7 @@ def scan_url(
             if dom_summary.get("visible_text"):
                 dom_summary["visible_text"] = scrub_text_secrets(dom_summary["visible_text"])
 
-            headers_dict = dict(response.all_headers())
+            headers_dict = redact_response_headers(dict(response.all_headers()))
 
             # 僅在明確允許的本機測試站 Origin 下，才信任測試模擬標頭（絕不信任公網伺服器回傳的模擬標頭）
             trusted_local = is_trusted_local_origin(
@@ -607,7 +668,7 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="防詐騙網頁隔離沙盒深度擷取器")
+    parser = argparse.ArgumentParser(description="防詐騙網頁無頭瀏覽器擷取器")
     parser.add_argument("url", help="欲檢查的目標網址")
     parser.add_argument("--timeout", type=int, default=20000, help="載入逾時毫秒數")
     parser.add_argument("--allow-local", action="store_true", help="允許連線至本機測試站")

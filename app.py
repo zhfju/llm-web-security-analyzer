@@ -8,7 +8,7 @@
     GET  /                 前端檢測介面
     GET  /notices          第三方開源授權聲明（THIRD_PARTY_NOTICES.md）
     GET  /api/config       可用的 LLM 引擎狀態（只回傳布林值，不回傳任何金鑰）
-    POST /api/analyze      輸入解析（支援純網址或整則簡訊/Email）+ 沙盒擷取 + 網域年齡/5大情資 + 14 條防詐規則
+    POST /api/analyze      輸入解析（支援純網址或整則簡訊/Email）+ 無頭瀏覽器擷取 + 網域年齡/5大情資 + 14 條防詐規則
     POST /api/report       以 analysis_id 執行多模態／多引擎 LLM 交叉判讀
 """
 
@@ -96,10 +96,17 @@ SECURITY_HEADERS = {
 }
 
 _SECRET_PATTERNS = (
-    (re.compile(r"([?&]key=)[^&\s'\"]+"), r"\1<REDACTED>"),
+    (
+        re.compile(
+            r"([?&][A-Za-z0-9._-]*(?:key|token|secret|password|passwd|pwd|auth|session|sid|code|jwt|ticket)[A-Za-z0-9._-]*=)[^&\s'\"#<>]+",
+            re.IGNORECASE,
+        ),
+        r"\1<REDACTED>",
+    ),
     (re.compile(r"AIza[0-9A-Za-z_-]{35}"), "<REDACTED>"),
     (re.compile(r"gsk_[0-9A-Za-z]{20,}"), "<REDACTED>"),
     (re.compile(r"AQ\.[0-9A-Za-z_-]{30,}"), "<REDACTED>"),
+    (re.compile(r"Bearer\s+[A-Za-z0-9._\-]{20,}"), "<REDACTED>"),
 )
 
 
@@ -309,6 +316,10 @@ def create_app() -> FastAPI:
                 "groq": bool(_get_env_key("GROQ_API_KEY")),
                 "ollama": _ollama_available(),
             },
+            "reputation_apis": {
+                "google_safe_browsing": bool(_get_env_key("GOOGLE_SAFE_BROWSING_API_KEY", "GOOGLE_SAFE_BROWSING_KEY")),
+                "virustotal": bool(_get_env_key("VIRUSTOTAL_API_KEY", "VIRUSTOTAL_KEY")),
+            },
             "allow_local": bool(_allow_all_local or _allowed_local_origins),
             "cloud_mode": IS_CLOUD_RUN,
             "auth": {
@@ -405,7 +416,7 @@ def create_app() -> FastAPI:
         if is_lock_enabled() and not _is_unlocked(request):
             raise HTTPException(
                 status_code=403,
-                detail="AI 交叉判讀與 4 組進階 API 額度目前處於鎖定狀態，請先解鎖。",
+                detail="AI 交叉判讀與進階外部 API 目前處於鎖定狀態，請先解鎖。",
             )
         _check_rate_limit(request, "report", RATE_LIMIT_REPORT_PER_MIN)
         result = _load_result(body.analysis_id)

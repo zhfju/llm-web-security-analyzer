@@ -5,7 +5,7 @@
    - 第一軌：IANA RDAP Bootstrap (data.iana.org/rdap/dns.json) + 權威 RDAP JSON 查詢
    - 第二軌：Port-43 WHOIS 自動備援（補足台灣 .tw / .com.tw / .gov.tw 等未提供公開 RDAP 的國碼網域）
    - 第三軌：TLS 憑證簽發日與發行機構直接握手擷取（無需 VirusTotal API Key 即可看見憑證年齡）
-2. 5 大外部威脅情資來源並行查詢（支援依跳轉鏈補查所有經過的網域）：
+2. 5 大外部威脅情資來源並行查詢（OpenPhish 與 Google Safe Browsing 同步檢查跳轉沿途網域／網址；Cloudflare、Quad9 與 VirusTotal 查詢最終落地網域）：
    - 方案 A（免金鑰即時查詢）：Cloudflare Security DNS (1.1.1.2)、Quad9 (9.9.9.9)、OpenPhish
    - 方案 B（選用官方 API Key）：Google Safe Browsing API v4、VirusTotal API v3
 """
@@ -776,7 +776,7 @@ def check_virustotal_domain(
     api_key: str | None = None,
     timeout: float = 5.0,
 ) -> ReputationBlock:
-    """查詢 VirusTotal Public API v3（擷取 70+ 防毒引擎結果與網域註冊年齡）。"""
+    """查詢 VirusTotal Public API v3（擷取多家資安引擎結果與網域註冊年齡）。"""
     key = (api_key or _get_env_key("VIRUSTOTAL_API_KEY", "VIRUSTOTAL_KEY")).strip()
     if not key:
         return ReputationBlock(
@@ -785,7 +785,7 @@ def check_virustotal_domain(
             category="scheme_b_apikey",
             verdict="SKIPPED",
             badge_text="未設定金鑰",
-            detail="設定 VIRUSTOTAL_API_KEY 後即可取得 70+ 家資安廠商評分。",
+            detail="設定 VIRUSTOTAL_API_KEY 後即可取得 VirusTotal 多家資安引擎評分。",
             checked_domain=hostname,
         )
 
@@ -1044,7 +1044,7 @@ def check_domain_reputation(
                 category="scheme_b_apikey",
                 verdict="SKIPPED",
                 badge_text="需解鎖",
-                detail="站主專屬 API 額度目前處於鎖定狀態，解鎖後即可啟用 VirusTotal 70+ 資安引擎評分。",
+                detail="站主專屬 API 額度目前處於鎖定狀態，解鎖後即可啟用 VirusTotal 多家資安引擎評分。",
                 checked_domain=hostname,
             )
         )

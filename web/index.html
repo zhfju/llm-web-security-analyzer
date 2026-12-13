@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>連結與訊息風險檢測</title>
-  <meta name="description" content="於隔離沙盒展開短網址、查驗網域註冊天數與外部情資，並深度檢測頁面詐騙與釣魚特徵。">
+  <meta name="description" content="以獨立無頭瀏覽器被動展開短網址、查驗網域註冊天數與外部情資，並深度檢測頁面詐騙與釣魚特徵。">
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/app.css?v=20261214c">
-  <script type="module" src="/static/app.js?v=20261214c"></script>
+  <link rel="stylesheet" href="/static/app.css?v=20261214d">
+  <script type="module" src="/static/app.js?v=20261214d"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要內容</a>
@@ -31,7 +31,7 @@
   <main id="main" class="container">
     <section class="intro" aria-labelledby="page-title">
       <h1 id="page-title">連結與訊息檢測</h1>
-      <p class="subtitle">貼上可疑網址，或直接貼上整段簡訊、Email 內容，於隔離沙盒展開跳轉並檢驗網域註冊天數與頁面意圖。</p>
+      <p class="subtitle">貼上可疑網址，或直接貼上整段簡訊、Email 內容，由獨立無頭瀏覽器展開跳轉並檢驗網域註冊天數與頁面意圖。</p>
 
       <search>
         <form id="scan-form" class="inspect-form" action="/api/analyze" method="POST" novalidate>
@@ -57,9 +57,9 @@
                 <div class="provider-wrap">
                   <label for="llm-provider" class="visually-hidden">AI 判讀模型</label>
                   <select id="llm-provider" name="llm-provider">
-                    <option value="auto" selected>Auto (多模態優先)</option>
+                    <option value="auto" selected>Auto (有截圖優先視覺)</option>
                     <option value="gemini">Gemini Vision</option>
-                    <option value="groq">Groq (Qwen 3.8)</option>
+                    <option value="groq">Groq (Qwen 3.8 優先)</option>
                     <option value="ollama">Ollama (本機)</option>
                     <option value="none">僅規則引擎</option>
                   </select>
@@ -86,7 +86,7 @@
       <!-- 多網址切換列（僅於同一則訊息抽出超過 1 個連結時顯示） -->
       <nav id="multi-url-bar" class="multi-url-bar" aria-label="訊息中抽出的多個連結" hidden></nav>
 
-      <!-- 頂部核心判讀與沙盒預覽 -->
+      <!-- 頂部核心判讀與網頁預覽 -->
       <section class="verdict-section" aria-labelledby="verdict-headline">
         <div class="verdict-top-bar">
           <div id="verdict-kicker" class="verdict-kicker"></div>
@@ -114,8 +114,8 @@
           </div>
 
           <figure id="preview-figure" class="preview-figure" hidden>
-            <button type="button" id="preview-zoom-btn" class="preview-frame" title="點擊放大檢視隔離沙盒截圖">
-              <img id="preview-img" alt="隔離沙盒擷取之目標網頁畫面預覽" loading="lazy" width="1280" height="800">
+            <button type="button" id="preview-zoom-btn" class="preview-frame" title="點擊放大檢視目標網頁首屏截圖">
+              <img id="preview-img" alt="無頭瀏覽器擷取之目標網頁首屏畫面預覽" loading="lazy" width="1280" height="800">
             </button>
             <figcaption class="preview-footer">
               <span id="preview-caption" class="preview-caption"></span>
@@ -154,7 +154,7 @@
 
         <details id="raw-details" class="appendix-block">
           <summary class="appendix-summary">
-            <span>沙盒擷取原始證據（內文摘要 · 表單欄位 · 跳轉鏈 · 標頭）</span>
+            <span>頁面擷取原始證據（內文摘要 · 表單欄位 · 跳轉鏈 · 標頭）</span>
             <span id="raw-summary-meta" class="appendix-meta"></span>
           </summary>
           <div id="raw-body" class="appendix-content raw-body"></div>
@@ -165,12 +165,12 @@
 
   <dialog id="preview-dialog" class="preview-dialog" closedby="any" aria-labelledby="preview-dialog-title">
     <div class="preview-dialog-head">
-      <span id="preview-dialog-title" class="preview-dialog-title">沙盒畫面預覽</span>
+      <span id="preview-dialog-title" class="preview-dialog-title">網頁畫面預覽</span>
       <form method="dialog">
         <button type="submit" class="btn-ghost">關閉</button>
       </form>
     </div>
-    <img id="preview-dialog-img" class="preview-dialog-img" alt="放大後之目標網頁沙盒截圖">
+    <img id="preview-dialog-img" class="preview-dialog-img" alt="放大後之目標網頁首屏截圖">
   </dialog>
 
   <dialog id="unlock-dialog" class="unlock-dialog" closedby="any" aria-labelledby="unlock-dialog-title">
@@ -180,7 +180,7 @@
         <button type="submit" class="btn-ghost">關閉</button>
       </form>
     </div>
-    <p class="unlock-desc">未解鎖訪客可免費使用 14 條規則、網域註冊天數與沙盒預覽；解鎖後啟用 Gemini、Groq、Safe Browsing 與 VirusTotal。</p>
+    <p class="unlock-desc">未解鎖訪客可使用 14 條規則、網域註冊天數、3 項免金鑰情資與首屏預覽；解鎖後依伺服器設定啟用 AI 判讀與外部金鑰情資（Gemini、Groq、Safe Browsing、VirusTotal）。</p>
 
     <div id="unlock-file-section" class="unlock-block">
       <label id="unlock-dropzone" class="unlock-dropzone" for="unlock-file-input">
@@ -203,7 +203,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>隔離沙盒被動載入，不自動提交表單或外洩本機狀態。</span>
+      <span>獨立無狀態無頭瀏覽器被動載入，不帶入本機日常瀏覽器設定與登入態，不自動提交表單。</span>
       <span>Icons by <a href="https://pulsoicon.com" rel="noopener noreferrer" target="_blank">PulsoIcon</a> (ISC) · <a href="/notices">Notices</a></span>
     </div>
   </footer>

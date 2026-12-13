@@ -418,4 +418,140 @@ def test_dual_auth_unlock_and_api_key_gating(monkeypatch) -> None:
         web_app._auth_fail_buckets.clear()
 
 
+def test_scanner_sandbox_args_and_header_redaction(monkeypatch) -> None:
+    from analyzer.scanner import (
+        _chromium_launch_args,
+        redact_response_headers,
+        redact_set_cookie_header,
+        redact_urls_in_text,
+    )
+
+    # 1. 本機預設保留 Chromium 原生沙盒；容器／Cloud Run 才加上 --no-sandbox
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.delenv("PLAYWRIGHT_NO_SANDBOX", raising=False)
+    monkeypatch.setattr("analyzer.scanner.Path.exists", lambda self: False)
+    assert "--no-sandbox" not in _chromium_launch_args()
+
+    monkeypatch.setenv("K_SERVICE", "link-inspector")
+    cloud_args = _chromium_launch_args()
+    assert "--no-sandbox" in cloud_args
+    assert "--disable-setuid-sandbox" in cloud_args
+
+    # 2. 多筆 Set-Cookie 與 Location 回應標頭遮罩
+    multi_cookie = "sid=secretA; HttpOnly\ncsrftoken=secretB; SameSite=Lax"
+    redacted_cookie = redact_set_cookie_header(multi_cookie)
+    assert "secretA" not in redacted_cookie and "secretB" not in redacted_cookie
+    assert "sid=<REDACTED>; HttpOnly" in redacted_cookie
+
+    hdrs = redact_response_headers({
+        "set-cookie": multi_cookie,
+        "location": "https://example.com/next?token=tok123&page=2",
+        "x-debug": "Bearer abcdefghijklmnopqrstuvwx1234",
+    })
+    assert "secretA" not in hdrs["set-cookie"]
+    assert "tok123" not in hdrs["location"] and "token=<REDACTED>" in hdrs["location"]
+    assert "abcdefghijklmnopqrstuvwx1234" not in hdrs["x-debug"]
+
+    # 3. 簡訊文字內完整網址、裸網址與內嵌密鑰一律遮罩且冪等
+    raw_msg = "請點 https://a.com/x?token=s1&ok=1 或 b.com/y?password=pw2 驗證 Bearer 1234567890abcdefghij1234"
+    masked = redact_urls_in_text(raw_msg)
+    assert "s1" not in masked and "pw2" not in masked and "1234567890abcdefghij1234" not in masked
+    assert "token=<REDACTED>" in masked and "password=<REDACTED>" in masked
+    assert redact_urls_in_text(masked) == masked
+
+
+def test_engine_redacts_message_and_handles_redacted_override(monkeypatch) -> None:
+    from analyzer.engine import analyze_input
+    from analyzer.reputation import ReputationBlock
+
+    scanned_urls: list[str] = []
+
+    def fake_scan(url, **kwargs):
+        scanned_urls.append(url)
+        return {
+            "input_url": "https://b.example/go?session=<REDACTED>",
+            "raw_input_url": url,
+            "final_url": "https://b.example/go?session=<REDACTED>",
+            "raw_final_url": url,
+            "status_code": 200,
+            "content_type": "text/html",
+            "tls_valid": True,
+            "redirect_chain": [],
+            "response_headers": {},
+            "blocked_requests": [],
+            "download_triggered": None,
+            "dom_summary": {"title": "測試頁", "visible_text": "正常文字"},
+            "screenshot_b64": None,
+            "screenshot_mime": None,
+            "simulated_intel": None,
+            "error": None,
+        }
+
+    def fake_rep(*args, **kwargs):
+        block = ReputationBlock(
+            provider_id="dummy",
+            provider_name="Dummy",
+            category="scheme_a_free",
+            verdict="SAFE",
+            badge_text="未攔截",
+            detail="ok",
+            checked_domain="b.example",
+        )
+        return [block], {"overall_verdict": "SAFE", "answered_sources_count": 1, "domain_age_days": 500}
+
+    monkeypatch.setattr("analyzer.engine.scan_url", fake_scan)
+    monkeypatch.setattr("analyzer.engine.check_domain_reputation", fake_rep)
+
+    sms = "連結一 https://a.example/x?token=topsecret1 與連結二 https://b.example/go?session=topsecret2 請查看"
+    res = analyze_input(sms, target_url_override="https://b.example/go?session=<REDACTED>")
+
+    # 應成功還原原始網址給 scanner，但回傳結果全數遮罩
+    assert scanned_urls == ["https://b.example/go?session=topsecret2"]
+    assert "topsecret1" not in res["message_text"]
+    assert "topsecret2" not in res["message_text"]
+    assert all("topsecret" not in u for u in res["extracted_urls"])
+    assert "topsecret2" not in res["selected_url"]
+
+    # SCM-01 純 IP 提示文字確認準確
+    ip_finding = check_scm_01_domain_age({"scan": {"final_url": "http://203.0.113.10/login"}})
+    assert ip_finding.verdict == "N/A"
+    assert "純 IP" in ip_finding.reason
+
+
+def test_config_reputation_apis_and_locked_ollama_report(monkeypatch, tmp_path) -> None:
+    from types import SimpleNamespace
+    import pytest
+    from fastapi import HTTPException
+    import app as web_app
+
+    monkeypatch.setattr("analyzer.reputation._PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("ACCESS_PASSPHRASE", "DemoLock#2026")
+    monkeypatch.delenv("ACCESS_FILE_HASH", raising=False)
+    monkeypatch.delenv("ACCESS_PASS_HASH", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaFakeKeyForUnitTestOnly123456789012345")
+    monkeypatch.delenv("GOOGLE_AI_STUDIO_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("GOOGLE_SAFE_BROWSING_API_KEY", "fake-gsb-key")
+    monkeypatch.delenv("GOOGLE_SAFE_BROWSING_KEY", raising=False)
+    monkeypatch.delenv("VIRUSTOTAL_API_KEY", raising=False)
+    monkeypatch.delenv("VIRUSTOTAL_KEY", raising=False)
+    monkeypatch.setattr(web_app, "_ollama_available", lambda: True)
+
+    endpoints = {getattr(r, "path", ""): getattr(r, "endpoint", None) for r in web_app.app.routes}
+    fake_req = SimpleNamespace(cookies={}, headers={}, client=SimpleNamespace(host="127.0.0.1"))
+
+    cfg = endpoints["/api/config"](fake_req)
+    assert cfg["llm"] == {"gemini": True, "groq": False, "ollama": True}
+    assert cfg["reputation_apis"] == {"google_safe_browsing": True, "virustotal": False}
+    assert cfg["auth"]["lock_enabled"] is True
+    assert cfg["auth"]["unlocked"] is False
+
+    # 未解鎖狀態下連 ollama 呼叫 /api/report 也應被鎖定（與前端一致回 403）
+    with pytest.raises(HTTPException) as exc_info:
+        endpoints["/api/report"](web_app.ReportRequest(analysis_id="0" * 32, provider="ollama"), fake_req)
+    assert exc_info.value.status_code == 403
+
+
+
+
 

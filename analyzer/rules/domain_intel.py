@@ -44,7 +44,7 @@ def check_scm_01_domain_age(data: dict) -> Finding:
     url = get_effective_url(data)
     host = get_hostname(url)
     if not host or is_ip_address(host):
-        return _not_applicable("SCM-01", title, "目標非英文網域名稱（無 WHOIS/RDAP 註冊年齡紀錄）。")
+        return _not_applicable("SCM-01", title, "目標為純 IP 位址或缺少有效網域名稱（無 WHOIS/RDAP 註冊年齡紀錄）。")
 
     intel = get_intel(data)
     age_days = intel.get("domain_age_days")

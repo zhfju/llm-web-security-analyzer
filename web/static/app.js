@@ -263,7 +263,7 @@ async function postJSON(path, body, timeoutMs) {
   }
 }
 
-/* ---------- 渲染：核心結論與沙盒畫面預覽 ---------- */
+/* ---------- 渲染：核心結論與網頁畫面預覽 ---------- */
 
 function renderVerdictSection(analysis, report) {
   const overview = analysis.verdict_overview || {};
@@ -352,7 +352,7 @@ function renderVerdictSection(analysis, report) {
     metaEl.hidden = true;
   }
 
-  // 沙盒網頁畫面預覽
+  // 網頁首屏畫面預覽
   const fig = $("preview-figure");
   const grid = $("verdict-grid");
   if (scan.screenshot_b64) {
@@ -361,7 +361,7 @@ function renderVerdictSection(analysis, report) {
     $("preview-img").src = srcUrl;
     $("preview-dialog-img").src = srcUrl;
     const host = extractHost(scan.final_url || scan.input_url);
-    const captionText = `沙盒預覽 · ${host || scan.final_url || ""}`;
+    const captionText = `首屏預覽 · ${host || scan.final_url || ""}`;
     $("preview-caption").textContent = captionText;
     $("preview-dialog-title").textContent = captionText;
     fig.hidden = false;
@@ -439,7 +439,7 @@ function renderTelemetry(analysis) {
     : scan.download_triggered
       ? "觸發檔案下載（已攔截）"
       : analysis.audit_completeness === "COMPLETE"
-        ? `HTTP ${scan.status_code ?? "?"} · 完整擷取`
+        ? `HTTP ${scan.status_code ?? "?"} · 已完成載入`
         : (cert && cert.subject_org ? `HTTP ${scan.status_code ?? "?"} · ${cert.subject_org}` : `HTTP ${scan.status_code ?? "?"} · 內容受限`);
 
   bar.append(
@@ -571,7 +571,7 @@ function renderRulesList(analysis) {
   $("rules-empty").hidden = filtered.length > 0;
 }
 
-/* ---------- 渲染：附錄（外部情資與沙盒原始資料） ---------- */
+/* ---------- 渲染：附錄（外部情資與頁面擷取原始資料） ---------- */
 
 function kvPair(label, val) {
   const display = val == null || val === "" || (Array.isArray(val) && !val.length)
@@ -823,7 +823,7 @@ async function runAnalysis(rawValue, targetUrlOverride = null) {
   setStatus(
     targetUrlOverride
       ? `正在切換檢測連結（${extractHost(targetUrlOverride)}）並查詢網域註冊天數與情資...`
-      : "正在隔離沙盒展開連結並查詢網域註冊天數與威脅情資...",
+      : "正在以無頭瀏覽器展開連結並查詢網域註冊天數與威脅情資...",
     true,
   );
 
@@ -1074,6 +1074,7 @@ async function loadConfig() {
   const auth = state.config.auth || {};
   const apiLocked = Boolean(auth.lock_enabled && !auth.unlocked);
 
+  const noLlmAvailable = Object.values(available).every((v) => !v);
   for (const opt of Array.from(select.options)) {
     if (!opt.dataset.baseLabel) {
       opt.dataset.baseLabel = opt.textContent;
@@ -1085,9 +1086,14 @@ async function loadConfig() {
     opt.disabled = false;
     opt.textContent = opt.dataset.baseLabel;
 
-    if (apiLocked && (opt.value === "auto" || opt.value === "gemini" || opt.value === "groq")) {
+    if (apiLocked && opt.value !== "none") {
       opt.disabled = true;
       opt.textContent = `${opt.dataset.baseLabel} (需解鎖)`;
+      continue;
+    }
+    if (opt.value === "auto" && noLlmAvailable) {
+      opt.disabled = true;
+      opt.textContent = `${opt.dataset.baseLabel} (無可用模型)`;
       continue;
     }
     if (opt.value in available && !available[opt.value]) {
@@ -1096,7 +1102,7 @@ async function loadConfig() {
     }
   }
 
-  if (apiLocked || Object.values(available).every((v) => !v)) {
+  if (apiLocked || noLlmAvailable) {
     select.value = "none";
   } else if (select.value === "none" && !apiLocked && auth.lock_enabled && auth.unlocked) {
     select.value = "auto";
@@ -1104,6 +1110,18 @@ async function loadConfig() {
   if (customSelectInstance) customSelectInstance.sync();
   updateAuthUI();
   updateActionButtons();
+}
+
+function describeEnabledApis() {
+  const llm = (state.config && state.config.llm) || {};
+  const rep = (state.config && state.config.reputation_apis) || {};
+  const names = [];
+  if (llm.gemini) names.push("Gemini");
+  if (llm.groq) names.push("Groq");
+  if (llm.ollama) names.push("Ollama");
+  if (rep.google_safe_browsing) names.push("Google Safe Browsing");
+  if (rep.virustotal) names.push("VirusTotal");
+  return names;
 }
 
 async function unlockWithPassphrase(passphrase) {
@@ -1121,10 +1139,15 @@ async function unlockWithPassphrase(passphrase) {
       return;
     }
     $("unlock-pass-input").value = "";
-    setUnlockStatus("解鎖成功，已啟用 4 組進階 API。", "ok");
     await loadConfig();
+    const enabled = describeEnabledApis();
+    setUnlockStatus("驗證通過，已解鎖進階功能。", "ok");
     $("unlock-dialog")?.close();
-    setStatus("已解鎖：Gemini、Groq、Google Safe Browsing 與 VirusTotal 已啟用。");
+    setStatus(
+      enabled.length
+        ? `已解鎖：已啟用 ${enabled.join("、")}。`
+        : "已解鎖（伺服器目前未設定外部金鑰 API 或本機模型）。",
+    );
   } catch (err) {
     setUnlockStatus(`連線失敗：${err.message}`, "error");
   }
@@ -1145,10 +1168,15 @@ async function unlockWithFile(file) {
       setUnlockStatus(data.detail || `驗證失敗（HTTP ${res.status}）`, "error");
       return;
     }
-    setUnlockStatus("金鑰圖片驗證通過，已啟用 4 組進階 API。", "ok");
     await loadConfig();
+    const enabled = describeEnabledApis();
+    setUnlockStatus("金鑰圖片驗證通過，已解鎖進階功能。", "ok");
     $("unlock-dialog")?.close();
-    setStatus("已解鎖：Gemini、Groq、Google Safe Browsing 與 VirusTotal 已啟用。");
+    setStatus(
+      enabled.length
+        ? `已解鎖：已啟用 ${enabled.join("、")}。`
+        : "已解鎖（伺服器目前未設定外部金鑰 API 或本機模型）。",
+    );
   } catch (err) {
     setUnlockStatus(`上傳驗證失敗：${err.message}`, "error");
   } finally {

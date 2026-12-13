@@ -1,8 +1,8 @@
 # Google Cloud Run 一鍵部署指南（實機演示版）
 
 本專案已完成 Google Cloud Run 容器化與公開環境安全加固：
-- **極輕量容器**：`Dockerfile` 僅安裝 FastAPI、Uvicorn、Playwright 單一 Chromium 與 `fonts-noto-cjk` 繁體中文字型（確保沙盒截圖中文清晰不亂碼），並以非 root 使用者執行。
-- **零成本閒置縮容**：預設 `--min-instances 0`（無人開啟不計費）、`--max-instances 3`（防止意外爆帳單），搭配 Google Cloud 免費抵免額幾乎 0 成本。
+- **極輕量容器**：`Dockerfile` 僅安裝 FastAPI、Uvicorn、Playwright 單一 Chromium 與 `fonts-noto-cjk` 繁體中文字型（確保首屏截圖中文清晰不亂碼），並以非 root 使用者執行（Cloud Run 環境自動啟用 Chromium `--no-sandbox` 以相容容器環境，由外層容器與非 root 權限隔離）。
+- **零成本閒置縮容**：部署腳本預設 `--min-instances 0`（無人開啟不計費）、`--max-instances 1`（避免多執行個體間 `analysis_id` 快取遺失，並防止意外爆帳單），搭配 Google Cloud 免費抵免額幾乎 0 成本。
 - **雲端安全防護**：
   - `.dockerignore` 嚴格排除 `.env` 金鑰檔與測試資料，絕不打包進映像。
   - `analyzer/url_guard.py` 阻擋 `metadata.google.internal`、`169.254.169.254`、IPv4-mapped IPv6 與所有私有網段（防止雲端 SSRF）。

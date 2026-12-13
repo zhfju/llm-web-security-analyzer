@@ -4,7 +4,7 @@
 1. 若未設定任何 ACCESS_FILE_HASH / ACCESS_PASS_HASH / ACCESS_PASSPHRASE 環境變數，
    鎖定功能預設關閉（方便本機開發與自動化測試）。
 2. 一旦於 Cloud Run（或 .env）設定任一雜湊值：
-   - 一般訪客仍可免費使用 Playwright 沙盒、網域註冊天數、3 項免金鑰情資與 14 條防詐規則；
+   - 一般訪客仍可免費使用 Playwright 無頭瀏覽器、網域註冊天數、3 項免金鑰情資與 14 條防詐規則；
    - 4 組站主專屬 API（Gemini、Groq、Google Safe Browsing、VirusTotal）全面鎖定，
      必須上傳原始金鑰圖片檔（僅於記憶體串流計算 SHA-256，絕不落盤）或輸入通關密語解鎖。
 3. 驗證通過後核發 HMAC-SHA256 簽章之 HttpOnly / SameSite=Strict Cookie（預設 12 小時有效），
