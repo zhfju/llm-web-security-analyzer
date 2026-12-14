@@ -167,6 +167,8 @@ def analyze_input(
     allow_local: bool = False,
     allowed_local_origins: set[str] | None = None,
     capture_screenshot: bool = True,
+    device_profile: str = "desktop",
+    enable_cta_probe: bool = True,
     target_url_override: str | None = None,
     allow_api_keys: bool = True,
     google_api_key: str | None = None,
@@ -260,16 +262,26 @@ def analyze_input(
             elif override.startswith(("http://", "https://")):
                 target_url = override
 
-    # Stage 1：先於無頭瀏覽器展開短網址／跳轉鏈並擷取頁面摘要與首屏截圖
+    # Stage 1：先於無頭瀏覽器展開短網址／跳轉鏈，待渲染收斂後跨框架擷取頁面摘要與雙視窗截圖
+    req_device = (device_profile or "desktop").strip().lower()
+    if req_device == "auto":
+        resolved_device = "mobile" if parsed.input_mode == "message_with_url" else "desktop"
+    elif req_device in ("mobile", "desktop"):
+        resolved_device = req_device
+    else:
+        resolved_device = "desktop"
+
     scan_data = scan_url(
         target_url,
         timeout_ms=timeout_ms,
         allow_local=allow_local,
         allowed_local_origins=allowed_local_origins,
         capture_screenshot=capture_screenshot,
+        device_profile=resolved_device,
+        enable_cta_probe=enable_cta_probe,
     )
 
-    # Stage 2：針對『跳轉後的最終落地網址』與沿途跳轉網域查驗註冊天數（RDAP/WHOIS）與 5 大外部情資
+    # Stage 2：針對『跳轉後的最終目標網址』與沿途跳轉網域查驗註冊天數（RDAP/WHOIS）與 5 大外部情資
     landed_url = str(scan_data.get("raw_final_url") or scan_data.get("final_url") or target_url)
     sim_intel = scan_data.get("simulated_intel")
     if isinstance(sim_intel, dict):
@@ -402,6 +414,7 @@ def main() -> None:
     parser.add_argument("--allow-local", action="store_true", help="允許連線至本機測試站")
     parser.add_argument("--allow-local-origin", action="append", default=None, help="允許的本機測試站 Origin")
     parser.add_argument("--no-screenshot", action="store_true", help="略過網頁截圖")
+    parser.add_argument("--device", choices=["auto", "desktop", "mobile"], default="auto", help="瀏覽器視角")
     parser.add_argument("--llm", choices=["auto", "gemini", "groq", "ollama"], default=None, help="啟用 LLM 綜合判讀")
     parser.add_argument("--model", default=None, help="指定 LLM 模型名稱")
     args = parser.parse_args()
@@ -413,11 +426,13 @@ def main() -> None:
         allow_local=args.allow_local,
         allowed_local_origins=origins,
         capture_screenshot=not args.no_screenshot,
+        device_profile=args.device,
         llm_provider=args.llm,
         llm_model=args.model,
     )
     if isinstance(res.get("scan"), dict):
         res["scan"].pop("screenshot_b64", None)
+        res["scan"].pop("focus_screenshot_b64", None)
     print(json.dumps(res, indent=2, ensure_ascii=False))
 
 

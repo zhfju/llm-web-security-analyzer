@@ -2,7 +2,7 @@
 
 設計原則（遵循 scope_mvp 自足自動化原則）：
 - 內建精簡且高確信度之常見受冒名品牌對照表，不需外部資料庫或人工逐筆標註。
-- 同時供 SCM-05（網址拼字混淆／偽冒）、SCM-06（子網域前綴掩護）與 SCM-08（網頁宣稱品牌與實際網域不符）共用。
+- 同時供 SCM-05（網址拼字混淆／偽冒）、SCM-06（子網域開頭掩護）與 SCM-08（網頁宣稱品牌與實際網域不符）共用。
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
-# 台灣與國際常見雙層公開後綴（用於正確切分主網域 registrable domain，例如 post.gov.tw 而非 gov.tw）
+# 台灣與國際常見雙層公開網域結尾（用於正確切分主網域 registrable domain，例如 post.gov.tw 而非 gov.tw）
 TWO_LEVEL_PUBLIC_SUFFIXES: set[str] = {
     "com.tw", "gov.tw", "org.tw", "edu.tw", "net.tw", "idv.tw", "mil.tw",
     "co.jp", "ne.jp", "or.jp", "go.jp",

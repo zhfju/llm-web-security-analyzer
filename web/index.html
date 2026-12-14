@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/app.css?v=20261214d">
-  <script type="module" src="/static/app.js?v=20261214d"></script>
+  <link rel="stylesheet" href="/static/app.css?v=20261215b">
+  <script type="module" src="/static/app.js?v=20261215b"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要內容</a>
@@ -54,6 +54,15 @@
               <p id="input-hint" class="input-hint">Enter 送出檢測 · Shift + Enter 換行</p>
 
               <div class="toolbar-controls">
+                <div class="provider-wrap device-wrap">
+                  <label for="device-profile" class="visually-hidden">檢測視角</label>
+                  <select id="device-profile" name="device-profile">
+                    <option value="auto" selected>自動視角 (簡訊用手機)</option>
+                    <option value="mobile">手機視角 (412×839)</option>
+                    <option value="desktop">桌機視角 (1280×800)</option>
+                  </select>
+                </div>
+
                 <div class="provider-wrap">
                   <label for="llm-provider" class="visually-hidden">AI 判讀模型</label>
                   <select id="llm-provider" name="llm-provider">
@@ -114,18 +123,24 @@
           </div>
 
           <figure id="preview-figure" class="preview-figure" hidden>
-            <button type="button" id="preview-zoom-btn" class="preview-frame" title="點擊放大檢視目標網頁首屏截圖">
-              <img id="preview-img" alt="無頭瀏覽器擷取之目標網頁首屏畫面預覽" loading="lazy" width="1280" height="800">
+            <button type="button" id="preview-zoom-btn" class="preview-frame" title="點擊放大檢視目標網頁畫面截圖">
+              <img id="preview-img" alt="無頭瀏覽器擷取之目標網頁畫面預覽" loading="lazy" width="1280" height="800">
             </button>
             <figcaption class="preview-footer">
               <span id="preview-caption" class="preview-caption"></span>
-              <button type="button" id="preview-zoom-link" class="preview-zoom-text">放大</button>
+              <div class="preview-actions">
+                <span id="preview-mode-toggle" class="preview-switch-group" hidden>
+                  <button type="button" id="preview-tab-main" class="preview-switch-btn" aria-pressed="true">上方畫面</button>
+                  <button type="button" id="preview-tab-focus" class="preview-switch-btn" aria-pressed="false">表單焦點</button>
+                </span>
+                <button type="button" id="preview-zoom-link" class="preview-zoom-text">放大</button>
+              </div>
             </figcaption>
           </figure>
         </div>
       </section>
 
-      <!-- 等寬字關鍵網域數據列 -->
+      <!-- 等寬字關鍵網域資訊列 -->
       <dl id="telemetry-bar" class="telemetry-bar" aria-label="網域與連線關鍵指標"></dl>
 
       <!-- 14 條防詐規則明細（底線式橫向 Tab + 雙欄細線列） -->
@@ -170,7 +185,7 @@
         <button type="submit" class="btn-ghost">關閉</button>
       </form>
     </div>
-    <img id="preview-dialog-img" class="preview-dialog-img" alt="放大後之目標網頁首屏截圖">
+    <img id="preview-dialog-img" class="preview-dialog-img" alt="放大後之目標網頁截圖">
   </dialog>
 
   <dialog id="unlock-dialog" class="unlock-dialog" closedby="any" aria-labelledby="unlock-dialog-title">
@@ -180,7 +195,7 @@
         <button type="submit" class="btn-ghost">關閉</button>
       </form>
     </div>
-    <p class="unlock-desc">未解鎖訪客可使用 14 條規則、網域註冊天數、3 項免金鑰情資與首屏預覽；解鎖後依伺服器設定啟用 AI 判讀與外部金鑰情資（Gemini、Groq、Safe Browsing、VirusTotal）。</p>
+    <p class="unlock-desc">未解鎖訪客可使用 14 條規則、網域註冊天數、3 項免金鑰情資與畫面預覽；解鎖後依伺服器設定啟用 AI 判讀與外部金鑰情資（Gemini、Groq、Safe Browsing、VirusTotal）。</p>
 
     <div id="unlock-file-section" class="unlock-block">
       <label id="unlock-dropzone" class="unlock-dropzone" for="unlock-file-input">

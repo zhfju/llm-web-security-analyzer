@@ -266,7 +266,7 @@ def check_scm_06_subdomain_ip_port(data: dict) -> Finding:
     reg_domain = extract_registrable_domain(host)
     if host and reg_domain and host != reg_domain:
         subdomain_prefix = host[: -(len(reg_domain) + 1)]
-        # 檢查子網域前綴是否偷塞了官方機構的名稱或完整域名（如 post.gov.tw.evil-pay.com）
+        # 檢查子網域開頭是否偷塞了官方機構的名稱或完整網域（如 post.gov.tw.evil-pay.com）
         for profile in BRAND_PROFILES:
             if domain_matches_official(host, profile.official_domains):
                 continue

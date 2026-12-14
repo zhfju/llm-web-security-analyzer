@@ -25,7 +25,7 @@ REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 
 
 def is_public_ip(ip_str: str) -> bool:
-    """檢查 IP 是否為公開路由位址（非私有、迴路、保留、鏈路本地或組播）。"""
+    """檢查 IP 是否為公開路由位址（非私有、迴路、保留、連結本機或組播）。"""
     try:
         addr = ipaddress.ip_address(ip_str)
     except ValueError:
@@ -147,6 +147,7 @@ def verify_navigation_redirects(
     allowed_local_origins: set[str] | None = None,
     max_hops: int = 10,
     timeout_sec: float = 8.0,
+    user_agent: str | None = None,
 ) -> tuple[bool, str | None, bool]:
     """在交由瀏覽器導航前，逐跳預檢 HTTP 3xx 重新導向目標並檢查 TLS 憑證有效性。
 
@@ -159,6 +160,10 @@ def verify_navigation_redirects(
         urllib.request.HTTPSHandler(context=strict_ctx),
     )
     tls_valid = True
+    req_ua = user_agent or (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    )
 
     for _ in range(max_hops):
         ok, reason = validate_url(
@@ -176,12 +181,7 @@ def verify_navigation_redirects(
             req = urllib.request.Request(
                 curr_url,
                 method=method,
-                headers={
-                    "User-Agent": (
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                    )
-                },
+                headers={"User-Agent": req_ua},
             )
             try:
                 with strict_opener.open(req, timeout=timeout_sec) as resp:

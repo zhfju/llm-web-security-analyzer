@@ -45,5 +45,5 @@ ALL_RULE_CHECKS: tuple[Callable[[dict], Finding], ...] = (
 
 
 def evaluate_all_rules(analysis_context: dict) -> list[Finding]:
-    """對整合後的掃描資料、網域情資與訊息文本執行全部 14 條防詐規則。"""
+    """對整合後的掃描資料、網域情資與訊息內文執行全部 14 條防詐規則。"""
     return [check_fn(analysis_context) for check_fn in ALL_RULE_CHECKS]

@@ -262,7 +262,7 @@ def is_editorial_brand_mention(dom: dict) -> bool:
 
 
 def has_sensitive_context_or_impersonation(data: dict) -> bool:
-    """判斷頁面是否涉及敏感表單、或疑似冒名／詐騙意圖（用於避免誤殺單純部落格）。"""
+    """判斷頁面是否涉及敏感表單、或疑似冒名／詐騙意圖（用於避免誤判單純部落格）。"""
     scan = get_scan(data)
     dom = scan.get("dom_summary") or {}
     classified = classify_input_fields(dom)

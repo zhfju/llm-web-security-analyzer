@@ -5,7 +5,7 @@
    - 第一軌：IANA RDAP Bootstrap (data.iana.org/rdap/dns.json) + 權威 RDAP JSON 查詢
    - 第二軌：Port-43 WHOIS 自動備援（補足台灣 .tw / .com.tw / .gov.tw 等未提供公開 RDAP 的國碼網域）
    - 第三軌：TLS 憑證簽發日與發行機構直接握手擷取（無需 VirusTotal API Key 即可看見憑證年齡）
-2. 5 大外部威脅情資來源並行查詢（OpenPhish 與 Google Safe Browsing 同步檢查跳轉沿途網域／網址；Cloudflare、Quad9 與 VirusTotal 查詢最終落地網域）：
+2. 5 大外部威脅情資來源並行查詢（OpenPhish 與 Google Safe Browsing 同步檢查跳轉沿途網域／網址；Cloudflare、Quad9 與 VirusTotal 查詢最終目標網域）：
    - 方案 A（免金鑰即時查詢）：Cloudflare Security DNS (1.1.1.2)、Quad9 (9.9.9.9)、OpenPhish
    - 方案 B（選用官方 API Key）：Google Safe Browsing API v4、VirusTotal API v3
 """
@@ -862,7 +862,7 @@ def check_virustotal_domain(
                 provider_name="VirusTotal",
                 category="scheme_b_apikey",
                 verdict="MALICIOUS",
-                badge_text=f"{mal}/{total} 報毒",
+                badge_text=f"{mal}/{total} 引擎警示",
                 detail=f"VirusTotal 有 {mal} 家引擎判定為惡意（{flagged_names}）。",
                 checked_domain=reg_domain,
                 metadata=meta,
@@ -889,8 +889,8 @@ def check_virustotal_domain(
             provider_name="VirusTotal",
             category="scheme_b_apikey",
             verdict="SAFE",
-            badge_text=f"0/{total} 報毒",
-            detail=f"全部 {total} 家資安引擎皆未報毒{age_note}。",
+            badge_text=f"0/{total} 引擎警示",
+            detail=f"全部 {total} 家資安引擎皆未檢出惡意{age_note}。",
             checked_domain=reg_domain,
             metadata=meta,
         )

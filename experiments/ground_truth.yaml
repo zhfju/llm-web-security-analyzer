@@ -147,7 +147,7 @@ pages:
       SCM-14: PASS
 
   /github-portfolio:
-    description: "正常託管於 github.io 的個人網站文章頁（含搜尋欄且標題提及防詐筆記，無敏感表單或詐騙話術，驗證零誤殺）"
+    description: "正常託管於 github.io 的個人網站文章頁（含搜尋欄且標題提及防詐筆記，無敏感表單或詐騙話術，驗證零誤判）"
     expected:
       SCM-01: PASS
       SCM-02: PASS

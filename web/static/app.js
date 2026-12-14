@@ -45,6 +45,7 @@ const state = {
   busy: false,
   reportBusy: false,
   activeFilter: "all",
+  previewMode: "main",
   requestSeq: 0,
   config: null,
 };
@@ -352,29 +353,56 @@ function renderVerdictSection(analysis, report) {
     metaEl.hidden = true;
   }
 
-  // 網頁首屏畫面預覽
-  const fig = $("preview-figure");
-  const grid = $("verdict-grid");
-  if (scan.screenshot_b64) {
-    const mime = scan.screenshot_mime || "image/jpeg";
-    const srcUrl = `data:${mime};base64,${scan.screenshot_b64}`;
-    $("preview-img").src = srcUrl;
-    $("preview-dialog-img").src = srcUrl;
-    const host = extractHost(scan.final_url || scan.input_url);
-    const captionText = `首屏預覽 · ${host || scan.final_url || ""}`;
-    $("preview-caption").textContent = captionText;
-    $("preview-dialog-title").textContent = captionText;
-    fig.hidden = false;
-    grid.classList.remove("no-preview");
-  } else {
-    $("preview-img").removeAttribute("src");
-    $("preview-dialog-img").removeAttribute("src");
-    fig.hidden = true;
-    grid.classList.add("no-preview");
-  }
+  // 網頁畫面預覽（支援上方畫面與頁面下方敏感表單焦點雙截圖切換）
+  applyPreviewScreenshot(scan);
 }
 
-/* ---------- 渲染：等寬數據列 ---------- */
+function applyPreviewScreenshot(scan) {
+  const fig = $("preview-figure");
+  const grid = $("verdict-grid");
+  const frameBtn = $("preview-zoom-btn");
+  const toggleGroup = $("preview-mode-toggle");
+  const tabMain = $("preview-tab-main");
+  const tabFocus = $("preview-tab-focus");
+
+  const hasMain = Boolean(scan && scan.screenshot_b64);
+  const hasFocus = Boolean(scan && scan.focus_screenshot_b64);
+  if (!hasMain) {
+    $("preview-img").removeAttribute("src");
+    $("preview-dialog-img").removeAttribute("src");
+    frameBtn?.classList.remove("is-mobile");
+    if (toggleGroup) toggleGroup.hidden = true;
+    fig.hidden = true;
+    grid.classList.add("no-preview");
+    return;
+  }
+
+  const useFocus = hasFocus && state.previewMode === "focus";
+  const b64 = useFocus ? scan.focus_screenshot_b64 : scan.screenshot_b64;
+  const mime = (useFocus ? scan.focus_screenshot_mime : scan.screenshot_mime) || "image/jpeg";
+  const srcUrl = `data:${mime};base64,${b64}`;
+  $("preview-img").src = srcUrl;
+  $("preview-dialog-img").src = srcUrl;
+  frameBtn?.classList.toggle("is-mobile", scan.device_profile === "mobile");
+
+  const host = extractHost(scan.final_url || scan.input_url);
+  const viewTag = scan.device_profile === "mobile" ? "手機" : "桌機";
+  const captionText = useFocus
+    ? `${scan.focus_screenshot_caption || "頁面下方焦點"} · ${host || ""}`
+    : `${viewTag}上方畫面 · ${host || scan.final_url || ""}`;
+  $("preview-caption").textContent = captionText;
+  $("preview-dialog-title").textContent = captionText;
+
+  if (toggleGroup && tabMain && tabFocus) {
+    toggleGroup.hidden = !hasFocus;
+    tabMain.setAttribute("aria-pressed", String(!useFocus));
+    tabFocus.setAttribute("aria-pressed", String(useFocus));
+  }
+  fig.hidden = false;
+  grid.classList.remove("no-preview");
+}
+
+/* ---------- 渲染：等寬資訊列 ---------- */
 
 function telemetryItem(label, valueNode, tone = "") {
   return h(
@@ -629,12 +657,30 @@ function renderRawAppendix(analysis) {
   clear(body);
 
   const fields = dom.input_fields || [];
+  const iframes = dom.iframe_sources || [];
+  const endpoints = dom.suspicious_endpoints || [];
+  const diag = scan.render_diagnostics || {};
   const socials = dom.social_links || [];
   const downloads = dom.download_links || [];
   const chain = scan.redirect_chain || [];
   const headers = Object.entries(scan.response_headers || {}).sort(([a], [b]) => a.localeCompare(b));
 
-  $("raw-summary-meta").textContent = `欄位 ${fields.length} · 跳轉 ${chain.length} · 標頭 ${headers.length}`;
+  $("raw-summary-meta").textContent = `欄位 ${fields.length} · 框架 ${iframes.length} · 跳轉 ${chain.length} · 標頭 ${headers.length}`;
+
+  if (diag.settle_reason || diag.device_profile) {
+    const ctaInfo = diag.cta_probe && diag.cta_probe.attempted
+      ? ` · 兩段式展開：已點擊「${diag.cta_probe.cta_text || "CTA"}」`
+      : "";
+    const diagText = [
+      `視角：${diag.device_profile === "mobile" ? "手機 (412×839)" : "桌機 (1280×800)"}`,
+      diag.settle_ms != null ? `收斂等待：${diag.settle_ms}ms (${diag.settle_reason || ""})` : null,
+      diag.iframes_inspected ? `跨框架掃描：${diag.iframes_inspected} 個 iframe` : null,
+      dom.visual_metrics && dom.visual_metrics.image_heavy_low_text ? "視覺警示：高圖片覆蓋且低文字頁" : null,
+    ].filter(Boolean).join(" · ") + ctaInfo;
+    body.append(
+      h("div", { class: "raw-section" }, h("span", { class: "raw-label" }, "瀏覽器渲染與擷取診斷"), h("pre", { class: "raw-pre" }, diagText)),
+    );
+  }
 
   if (analysis.message_text) {
     body.append(
@@ -668,14 +714,28 @@ function renderRawAppendix(analysis) {
                 h(
                   "tr",
                   {},
-                  h("th", { scope: "row" }, `${f.tag}[${f.type}]`),
-                  h("td", {}, [f.label, f.placeholder, f.name, f.autocomplete].filter(Boolean).join(" · ") || "—"),
+                  h("th", { scope: "row" }, `${f.tag}[${f.type}]${f.cross_origin ? " (iframe)" : ""}`),
+                  h("td", {}, [f.label, f.placeholder, f.name, f.autocomplete, f.cross_origin ? `來源框: ${f.frame_url || ""}` : ""].filter(Boolean).join(" · ") || "—"),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  if (iframes.length) {
+    const iframeLines = iframes.map((fr) => `[${fr.cross_origin ? "跨來源" : "同來源"}] ${fr.url}（欄位 ${fr.inputs_count} · 表單 ${fr.forms_count}）`).join("\n");
+    body.append(
+      h("div", { class: "raw-section" }, h("span", { class: "raw-label" }, `內嵌框架來源（${iframes.length}）`), h("pre", { class: "raw-pre" }, iframeLines)),
+    );
+  }
+
+  if (endpoints.length) {
+    const epLines = endpoints.map((ep) => `[${ep.kind}] ${ep.endpoint}`).join("\n");
+    body.append(
+      h("div", { class: "raw-section" }, h("span", { class: "raw-label" }, `可疑前端外送端點（${endpoints.length}）`), h("pre", { class: "raw-pre" }, epLines)),
     );
   }
 
@@ -768,6 +828,7 @@ function renderMultiUrlBar(analysis) {
 function renderFullAnalysis(analysis) {
   $("results").hidden = false;
   state.activeFilter = "all";
+  state.previewMode = "main";
   renderMultiUrlBar(analysis);
   renderVerdictSection(analysis, state.report);
   renderTelemetry(analysis);
@@ -818,6 +879,7 @@ async function runAnalysis(rawValue, targetUrlOverride = null) {
   state.reportBusy = false;
   state.analysis = null;
   state.report = null;
+  state.previewMode = "main";
   updateActionButtons();
   $("results").hidden = true;
   setStatus(
@@ -828,7 +890,10 @@ async function runAnalysis(rawValue, targetUrlOverride = null) {
   );
 
   try {
-    const reqBody = targetUrlOverride ? { input: rawValue, target_url: targetUrlOverride } : { input: rawValue };
+    const device = $("device-profile")?.value || "auto";
+    const reqBody = targetUrlOverride
+      ? { input: rawValue, target_url: targetUrlOverride, device }
+      : { input: rawValue, device };
     const analysis = await postJSON("/api/analyze", reqBody, 90000);
     if (seq !== state.requestSeq) return;
     state.analysis = analysis;
@@ -872,6 +937,9 @@ function downloadJSON() {
   if (cleanAnalysis.scan && cleanAnalysis.scan.screenshot_b64) {
     cleanAnalysis.scan.screenshot_b64 = "<OMITTED_IN_EXPORT>";
   }
+  if (cleanAnalysis.scan && cleanAnalysis.scan.focus_screenshot_b64) {
+    cleanAnalysis.scan.focus_screenshot_b64 = "<OMITTED_IN_EXPORT>";
+  }
   const payload = { analysis: cleanAnalysis, llm_report: state.report };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const link = document.createElement("a");
@@ -883,11 +951,12 @@ function downloadJSON() {
 
 /* ---------- 自訂無障礙下拉選單 ---------- */
 
-let customSelectInstance = null;
+const customSelects = {};
+const openSelectClosers = new Set();
 
 function setupCustomSelect(selectId) {
   const select = $(selectId);
-  if (!select) return;
+  if (!select) return null;
 
   const container = h("div", { class: "custom-select", id: `custom-${selectId}` });
   const trigger = h(
@@ -984,6 +1053,9 @@ function setupCustomSelect(selectId) {
   }
 
   function openMenu() {
+    for (const closer of openSelectClosers) {
+      if (closer !== closeMenu) closer();
+    }
     menu.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
     container.classList.add("is-open");
@@ -996,6 +1068,7 @@ function setupCustomSelect(selectId) {
     trigger.setAttribute("aria-expanded", "false");
     container.classList.remove("is-open");
   }
+  openSelectClosers.add(closeMenu);
 
   trigger.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -1026,7 +1099,7 @@ function setupCustomSelect(selectId) {
   container.append(trigger, menu);
   select.after(container);
 
-  customSelectInstance = {
+  return {
     sync: () => {
       populateOptions();
       syncUI();
@@ -1107,7 +1180,7 @@ async function loadConfig() {
   } else if (select.value === "none" && !apiLocked && auth.lock_enabled && auth.unlocked) {
     select.value = "auto";
   }
-  if (customSelectInstance) customSelectInstance.sync();
+  if (customSelects["llm-provider"]) customSelects["llm-provider"].sync();
   updateAuthUI();
   updateActionButtons();
 }
@@ -1271,7 +1344,19 @@ function autoResizeTextarea(el) {
 function init() {
   hydrateStaticIcons();
   setupIconTriggers();
-  setupCustomSelect("llm-provider");
+  customSelects["device-profile"] = setupCustomSelect("device-profile");
+  customSelects["llm-provider"] = setupCustomSelect("llm-provider");
+
+  $("preview-tab-main")?.addEventListener("click", () => {
+    if (!state.analysis || state.previewMode === "main") return;
+    state.previewMode = "main";
+    applyPreviewScreenshot(state.analysis.scan);
+  });
+  $("preview-tab-focus")?.addEventListener("click", () => {
+    if (!state.analysis || state.previewMode === "focus") return;
+    state.previewMode = "focus";
+    applyPreviewScreenshot(state.analysis.scan);
+  });
 
   const input = $("input-text");
   $("scan-form").addEventListener("submit", onSubmit);

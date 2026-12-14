@@ -18,11 +18,24 @@ from analyzer.rules.helpers import (
     has_high_abuse_tld,
     is_editorial_brand_mention,
     is_free_hosting_host,
+    is_ip_address,
     is_page_accessible,
     is_tunnel_host,
     match_claimed_brands,
 )
 from analyzer.url_guard import LOCAL_HOSTS
+
+_TRUSTED_EMBED_DOMAINS: set[str] = {
+    "stripe.com",
+    "paypal.com",
+    "ecpay.com.tw",
+    "newebpay.com",
+    "tappaysdk.com",
+    "line.me",
+    "apple.com",
+    "google.com",
+    "microsoft.com",
+}
 
 # 詐騙話術劇本：分組比對「身分/誘因詞」與「行動/恐嚇詞」，降低單一字詞誤判
 _SCAM_SCRIPT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -68,7 +81,7 @@ def _unknown_blocked(rule_id: str, title: str, reason: str) -> Finding:
 
 
 def check_scm_08_brand_impersonation(data: dict) -> Finding:
-    """SCM-08：比對網頁宣稱身分與真實落地網域是否不符。"""
+    """SCM-08：比對網頁宣稱身分與實際目標網域是否不符。"""
     title = "頁面宣稱品牌與網域比對"
     if get_input_mode(data) == "message_only":
         return _not_applicable("SCM-08", title, "純文字訊息無網頁內容可比對。")
@@ -103,7 +116,7 @@ def check_scm_08_brand_impersonation(data: dict) -> Finding:
                 reason=f"網頁宣稱屬於「{profile.display_name}」，且實際網域 {host} 與官方網域相符。",
             )
 
-    # 保護新聞媒體／防詐宣導文章免被誤殺：無敏感輸入、無行動誘導按鈕，且標題屬於報導／教學語氣
+    # 保護新聞媒體／防詐宣導文章免被誤判：無敏感輸入、無行動誘導按鈕，且標題屬於報導／教學語氣
     if is_editorial_brand_mention(dom):
         return Finding(
             rule_id="SCM-08",
@@ -236,7 +249,7 @@ def check_scm_10_credential_otp_form(data: dict) -> Finding:
     if isinstance(age_days, int) and age_days < 180:
         high_risk_reasons.append(f"網域僅註冊 {age_days} 天")
     if has_high_abuse_tld(host) or is_tunnel_host(host) or is_free_hosting_host(host):
-        high_risk_reasons.append(f"使用免洗後綴或免費託管／穿透平台（{host}）")
+        high_risk_reasons.append(f"使用免洗頂級網域或免費託管／穿透平台（{host}）")
     if impersonating:
         high_risk_reasons.append("網頁宣稱身分與真實網域不符")
 
@@ -497,16 +510,100 @@ def check_scm_14_tls_and_exfiltration(data: dict) -> Finding:
                     evidence=[f"表單 action：{action}"],
                 )
         if (has_sensitive_inputs or form.get("has_password")) and act_reg and page_reg and act_reg != page_reg:
-            if not is_any_official_domain(act_host):
+            if not is_any_official_domain(act_host) and act_reg not in _TRUSTED_EMBED_DOMAINS:
                 return Finding(
                     rule_id="SCM-14",
                     category="content_intent",
                     title=title,
                     verdict="FAIL",
                     severity="high",
-                    reason=f"敏感輸入表單將資料送往不同主網域的第三方伺服器（{act_host}），疑似被入侵掛馬或跨站竊資。",
+                    reason=f"敏感輸入表單將資料送往不同主網域的第三方伺服器（{act_host}），疑似遭入侵竄改或跨站竊資。",
                     evidence=[f"所在網域：{page_reg}", f"資料送往網域：{act_reg}（{action}）"],
                 )
+
+    # 檢查跨來源 iframe 隱藏敏感表單（經由 page.frames 穿透擷取）
+    sensitive_all = classified["payment_fields"] + classified["credential_fields"]
+    for fld in sensitive_all:
+        if not fld.get("cross_origin"):
+            continue
+        f_url = str(fld.get("frame_url") or "")
+        f_host = get_hostname(f_url)
+        f_reg = extract_registrable_domain(f_host)
+        if f_host and not is_any_official_domain(f_host) and f_reg not in _TRUSTED_EMBED_DOMAINS:
+            return Finding(
+                rule_id="SCM-14",
+                category="content_intent",
+                title=title,
+                verdict="FAIL",
+                severity="high",
+                reason=f"網頁於跨來源內嵌框架（iframe：{f_host}）中索取敏感帳號或金融資料，極可能為隱藏釣魚表單。",
+                evidence=[f"主頁網域：{page_reg or host}", f"跨來源框架：{f_url or f_host}"],
+            )
+
+    # 檢查無 <form> 之 Telegram Bot / Discord Webhook / 跨網域腳本外送端點
+    if not is_any_official_domain(host):
+        for ep in dom.get("suspicious_endpoints") or []:
+            if not isinstance(ep, dict):
+                continue
+            kind = str(ep.get("kind") or "")
+            endpoint = str(ep.get("endpoint") or "")
+            ep_host = str(ep.get("hostname") or get_hostname(endpoint))
+            ep_reg = extract_registrable_domain(ep_host)
+            if kind in ("telegram_bot", "discord_webhook"):
+                return Finding(
+                    rule_id="SCM-14",
+                    category="content_intent",
+                    title=title,
+                    verdict="FAIL",
+                    severity="high",
+                    reason="網頁前端腳本內含將資料外送至 Telegram Bot 或 Discord Webhook 的端點，為無後端釣魚套件典型竊資手法。",
+                    evidence=[f"端點類型：{kind}", f"偵測位址：{endpoint}"],
+                )
+            if kind == "script_post_endpoint" and (has_sensitive_inputs or forms) and ep_reg and page_reg and ep_reg != page_reg:
+                if not is_any_official_domain(ep_host) and ep_reg not in _TRUSTED_EMBED_DOMAINS:
+                    return Finding(
+                        rule_id="SCM-14",
+                        category="content_intent",
+                        title=title,
+                        verdict="FAIL",
+                        severity="high",
+                        reason=f"網頁包含輸入欄位且前端腳本設定以非唯讀請求送往跨網域位址（{ep_host}），疑似跨站竊資。",
+                        evidence=[f"所在網域：{page_reg}", f"腳本外送位址：{endpoint}"],
+                    )
+
+    # 檢查沙盒實際攔截到的高風險自動 POST 外送（排除一般廣告／統計分析請求）
+    if not is_any_official_domain(host):
+        for blk in scan.get("blocked_requests") or []:
+            if not isinstance(blk, dict):
+                continue
+            b_method = str(blk.get("method") or "").upper()
+            b_url = str(blk.get("url") or "")
+            b_low = b_url.lower()
+            if b_method and b_method not in ("POST", "PUT", "PATCH"):
+                continue
+            if "api.telegram.org/bot" in b_low or "discord.com/api/webhooks" in b_low or "discordapp.com/api/webhooks" in b_low:
+                return Finding(
+                    rule_id="SCM-14",
+                    category="content_intent",
+                    title=title,
+                    verdict="FAIL",
+                    severity="high",
+                    reason="沙盒攔截到網頁自動對 Telegram Bot／Discord Webhook 發出資料送出請求。",
+                    evidence=[f"已攔截請求：{b_url}"],
+                )
+            b_host = get_hostname(b_url)
+            b_reg = extract_registrable_domain(b_host)
+            if has_sensitive_inputs and b_host and b_reg != page_reg and not is_any_official_domain(b_host):
+                if has_high_abuse_tld(b_host) or is_tunnel_host(b_host) or is_ip_address(b_host):
+                    return Finding(
+                        rule_id="SCM-14",
+                        category="content_intent",
+                        title=title,
+                        verdict="FAIL",
+                        severity="high",
+                        reason=f"含敏感欄位的頁面企圖自動發送 {b_method or 'POST'} 請求至高風險跨網域位址（{b_host}）。",
+                        evidence=[f"已攔截請求：{b_url}"],
+                    )
 
     if url.startswith("http://") and host not in LOCAL_HOSTS:
         return Finding(

@@ -107,11 +107,18 @@ _SECRET_PATTERNS = (
     (re.compile(r"gsk_[0-9A-Za-z]{20,}"), "<REDACTED>"),
     (re.compile(r"AQ\.[0-9A-Za-z_-]{30,}"), "<REDACTED>"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._\-]{20,}"), "<REDACTED>"),
+    (
+        re.compile(
+            r"((?:api\.telegram\.org/bot\d{5,14}:)|(?:discord(?:app)?\.com/api/webhooks/\d+/))[A-Za-z0-9_-]{12,}",
+            re.IGNORECASE,
+        ),
+        r"\1<REDACTED>",
+    ),
 )
 
 
 def scrub(text: str) -> str:
-    """移除字串中可能夾帶的 API 金鑰，避免回傳給瀏覽器或寫入回應。"""
+    """移除字串中可能夾帶的 API 金鑰與 Bot／Webhook 密鑰，避免回傳給瀏覽器或寫入回應。"""
     for pattern, repl in _SECRET_PATTERNS:
         text = pattern.sub(repl, text)
     return text
@@ -123,9 +130,9 @@ def _scrub_obj(obj):
     if isinstance(obj, list):
         return [_scrub_obj(v) for v in obj]
     if isinstance(obj, dict):
-        # screenshot_b64 為純 JPEG Base64，不需逐字元跑正則以免耗費 CPU
+        # screenshot_b64 與 focus_screenshot_b64 為純 JPEG Base64，不需逐字元執行正規表示式以免耗費 CPU
         return {
-            k: (v if k == "screenshot_b64" else _scrub_obj(v))
+            k: (v if k in ("screenshot_b64", "focus_screenshot_b64") else _scrub_obj(v))
             for k, v in obj.items()
         }
     return obj
@@ -135,6 +142,7 @@ class AnalyzeRequest(BaseModel):
     input: str | None = Field(default=None, max_length=6000)
     url: str | None = Field(default=None, max_length=6000)
     target_url: str | None = Field(default=None, max_length=2048)
+    device: Literal["auto", "mobile", "desktop"] = "auto"
 
 
 class ReportRequest(BaseModel):
@@ -395,6 +403,7 @@ def create_app() -> FastAPI:
                 allow_local=_allow_all_local,
                 allowed_local_origins=_allowed_local_origins or None,
                 capture_screenshot=True,
+                device_profile=body.device,
                 target_url_override=body.target_url,
                 allow_api_keys=unlocked,
             )
@@ -402,7 +411,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc))
         except Exception:
             logger.exception("analyze_input failed")
-            raise HTTPException(status_code=500, detail="檢測過程發生非預期錯誤，請檢查伺服器日誌。")
+            raise HTTPException(status_code=500, detail="檢測過程發生非預期錯誤，請檢查伺服器紀錄。")
         finally:
             _scan_slots.release()
 

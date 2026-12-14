@@ -1,18 +1,18 @@
 # Google Cloud Run 一鍵部署指南（實機演示版）
 
 本專案已完成 Google Cloud Run 容器化與公開環境安全加固：
-- **極輕量容器**：`Dockerfile` 僅安裝 FastAPI、Uvicorn、Playwright 單一 Chromium 與 `fonts-noto-cjk` 繁體中文字型（確保首屏截圖中文清晰不亂碼），並以非 root 使用者執行（Cloud Run 環境自動啟用 Chromium `--no-sandbox` 以相容容器環境，由外層容器與非 root 權限隔離）。
+- **極輕量容器**：`Dockerfile` 僅安裝 FastAPI、Uvicorn、Playwright 單一 Chromium 與 `fonts-noto-cjk` 繁體中文字型（確保網頁截圖中文清晰不亂碼），並以非 root 使用者執行（Cloud Run 環境自動啟用 Chromium `--no-sandbox` 以相容容器環境，由外層容器與非 root 權限隔離）。
 - **零成本閒置縮容**：部署腳本預設 `--min-instances 0`（無人開啟不計費）、`--max-instances 1`（避免多執行個體間 `analysis_id` 快取遺失，並防止意外爆帳單），搭配 Google Cloud 免費抵免額幾乎 0 成本。
 - **雲端安全防護**：
   - `.dockerignore` 嚴格排除 `.env` 金鑰檔與測試資料，絕不打包進映像。
   - `analyzer/url_guard.py` 阻擋 `metadata.google.internal`、`169.254.169.254`、IPv4-mapped IPv6 與所有私有網段（防止雲端 SSRF）。
-  - `app.py` 內建每來源 IP 滑動視窗限流（預設 `/api/analyze` 12 次/分、`/api/report` 18 次/分）與並發上限，雲端模式自動隱藏無法連線的本機 `Ollama` 選項。
+  - `app.py` 內建每來源 IP 滑動視窗限流（預設 `/api/analyze` 12 次/分、`/api/report` 18 次/分）與同時連線上限，雲端模式自動隱藏無法連線的本機 `Ollama` 選項。
 
 ---
 
 ## 方法 A：從 GitHub 直接連到 Cloud Run（免裝任何本機軟體，推薦）
 
-1. 將本專案推送至您的 GitHub Repository（`.gitignore` 已保護 `.env` 不會上傳）。
+1. 將本專案上傳至您的 GitHub Repository（`.gitignore` 已保護 `.env` 不會上傳）。
 2. 進入 [Google Cloud Console → Cloud Run](https://console.cloud.google.com/run)，點選 **「部署容器（從存放區持續部署）」**。
 3. 連結您的 GitHub 帳號並選擇此專案，建置類型選擇 **Dockerfile**（系統會自動偵測根目錄 `Dockerfile`）。
 4. 重要規格設定：
@@ -62,7 +62,7 @@
 
 1. **官方老網站（全綠 14 PASS）**：`https://www.post.gov.tw`（展示 27 年網域年資 ＋ `Chunghwa Post Co., Ltd.` OV 實名憑證）
 2. **高防護官網（WAF 202 防誤判展示）**：`https://www.taipower.com.tw`（展示 AWS WAF 擋爬蟲時，系統如何靠 TWCA 組織實名憑證與 29.6 年網域資歷準確判為 `CLEAR`）
-3. **個人作品集（防誤殺展示）**：`https://zhfju.github.io/personal-resume/articles`（展示 `*.github.io` 無敏感表單不誤殺、SPA 404 與「Telegram Bot」字眼免誤判）
+3. **個人作品集（防誤判展示）**：`https://zhfju.github.io/personal-resume/articles`（展示 `*.github.io` 無敏感表單不誤判、SPA 404 與「Telegram Bot」字眼免誤判）
 4. **Google 官方釣魚測試頁（紅燈 HIGH RISK）**：`http://testsafebrowsing.appspot.com/s/phishing.html`（展示 Google Safe Browsing 命中攔截）
 5. **純文字詐騙簡訊（免網址也能判讀）**：
    `【中華郵政】您的包裹因地址不詳暫停派送，請於今日內加 LINE ID: post888 聯繫客服專員補繳 45 元運費，逾期退回。`

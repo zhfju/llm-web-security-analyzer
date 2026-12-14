@@ -36,7 +36,7 @@ def _not_applicable(rule_id: str, title: str, reason: str) -> Finding:
 
 
 def check_scm_01_domain_age(data: dict) -> Finding:
-    """SCM-01：檢查最終落地網域註冊天數（NRD 偵測）。"""
+    """SCM-01：檢查最終目標網域註冊天數（NRD 偵測）。"""
     title = "網域註冊天數"
     if get_input_mode(data) == "message_only":
         return _not_applicable("SCM-01", title, "使用者僅貼上純文字訊息，無網址可供查詢網域年齡。")
@@ -192,7 +192,7 @@ def check_scm_03_tld_and_hosting(data: dict) -> Finding:
             title=title,
             verdict="PASS",
             severity="info",
-            reason="目標為純 IP 或非域名位址（由 SCM-06 檢查 IP 風險）。",
+            reason="目標為純 IP 或非網域位址（由 SCM-06 檢查 IP 風險）。",
         )
 
     if is_any_official_domain(host):
@@ -226,8 +226,8 @@ def check_scm_03_tld_and_hosting(data: dict) -> Finding:
             title=title,
             verdict="FAIL",
             severity="high",
-            reason=f"網域使用高濫用免洗頂級後綴（.{tld}），為簡訊與釣魚詐騙最常見的低成本網域。",
-            evidence=[f"主機名稱：{host}", f"高風險後綴：.{tld}"],
+            reason=f"網域使用高濫用免洗頂級網域結尾（.{tld}），為簡訊與釣魚詐騙最常見的低成本網域。",
+            evidence=[f"主機名稱：{host}", f"高風險網域結尾：.{tld}"],
         )
 
     # 3. 免費靜態託管子網域：僅在出現敏感表單或冒名特徵時判 FAIL，正常個人作品集或文章頁則放行 PASS
@@ -253,7 +253,7 @@ def check_scm_03_tld_and_hosting(data: dict) -> Finding:
             evidence=[f"免費託管網域：{host}"],
         )
 
-    # 4. 多連字號＋數字亂碼主域名（排除標準 Punycode 前綴 xn--）
+    # 4. 多連字號＋數字亂碼主網域（排除標準 Punycode 開頭 xn--）
     reg_domain = extract_registrable_domain(host)
     sld = reg_domain.split(".", 1)[0]
     sld_for_hyphen = sld[4:] if sld.startswith("xn--") else sld
@@ -276,5 +276,5 @@ def check_scm_03_tld_and_hosting(data: dict) -> Finding:
         title=title,
         verdict="PASS",
         severity="info",
-        reason=f"網域後綴與命名結構未符合免洗網域或免費平台借殼釣魚特徵（{host}）。",
+        reason=f"網域結尾與命名結構未符合免洗網域或免費平台借殼釣魚特徵（{host}）。",
     )
