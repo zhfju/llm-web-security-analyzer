@@ -1336,6 +1336,196 @@ function setupUnlockControls() {
   }
 }
 
+function setupInstallControls() {
+  const trigger = $("install-trigger");
+  const dialog = $("install-dialog");
+  const stepsEl = $("install-steps");
+  const noteEl = $("install-note");
+  if (!trigger || !dialog || !stepsEl || !noteEl) return;
+
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+  if (isStandalone) return;
+
+  const ua = window.navigator.userAgent || "";
+  const isIOS =
+    /iP(?:hone|ad|od)/i.test(ua) ||
+    (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+  const isIOSThirdParty = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+  const isAndroidFirefox = isAndroid && /Firefox/i.test(ua);
+  let deferredPrompt = null;
+
+  const fillSteps = (steps, note) => {
+    stepsEl.replaceChildren();
+    for (const text of steps) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      stepsEl.append(li);
+    }
+    noteEl.textContent = note;
+  };
+
+  const openInstallGuide = () => {
+    if (isIOS) {
+      if (isIOSThirdParty) {
+        fillSteps(
+          [
+            "點擊網址列旁（或右上角選單）的「分享」圖示。",
+            "在選單中向下滑動，選擇「加入主畫面」。",
+            "點擊右上角「新增」即可完成安裝。",
+          ],
+          "若目前的瀏覽器選單未顯示「加入主畫面」，請改用 Safari 開啟本頁後再執行相同步驟。"
+        );
+      } else {
+        fillSteps(
+          [
+            "點擊 Safari 下方（iPad 為右上角）的「分享」按鈕。",
+            "向下滑動並選擇「加入主畫面」。",
+            "確認開啟「以網頁 App 開啟」，再點右上角「新增」。",
+          ],
+          "完成後可從主畫面直接以獨立視窗啟動；收到可疑簡訊或連結時，複製貼上即可快速檢測。"
+        );
+      }
+    } else if (isAndroidFirefox) {
+      fillSteps(
+        [
+          "點擊 Firefox 右下角（或右上角）選單（⋮）。",
+          "選擇「安裝」或「加到主畫面」。",
+          "確認後即可從手機桌面直接開啟 Link Inspector。",
+        ],
+        "若使用 Chrome 安裝，還可從簡訊或 LINE 直接「分享」文字與連結到本工具。"
+      );
+    } else if (isAndroid) {
+      fillSteps(
+        [
+          "點擊瀏覽器右上角選單（⋮）。",
+          "選擇「安裝應用程式」或「加到主畫面」。",
+          "確認安裝即可在桌面找到 Link Inspector。",
+        ],
+        "使用 Chrome 安裝後，可在其他 App 選取可疑訊息或連結並透過「分享」直接帶入本工具。"
+      );
+    } else {
+      fillSteps(
+        [
+          "點擊瀏覽器網址列右側的「安裝」圖示（或選單中的「安裝 Link Inspector」）。",
+          "確認安裝即可獨立視窗啟動。",
+        ],
+        "在手機上以 Safari 或 Chrome 開啟本網址後，也可加入主畫面。"
+      );
+    }
+    dialog.showModal();
+  };
+
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const inside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!inside) dialog.close();
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    trigger.hidden = false;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredPrompt = null;
+    trigger.hidden = true;
+    if (dialog.open) dialog.close();
+  });
+
+  // iOS Safari 與部分行動瀏覽器不會觸發 beforeinstallprompt，主動顯示按鈕引導加入主畫面
+  if (isIOS || isAndroid) {
+    trigger.hidden = false;
+  }
+
+  trigger.addEventListener("click", async () => {
+    if (deferredPrompt) {
+      const promptEvent = deferredPrompt;
+      deferredPrompt = null;
+      await promptEvent.prompt();
+      const { outcome } = await promptEvent.userChoice.catch(() => ({ outcome: "dismissed" }));
+      if (outcome === "accepted") {
+        trigger.hidden = true;
+      }
+      return;
+    }
+    openInstallGuide();
+  });
+}
+
+function setupNetworkStatus() {
+  const banner = $("offline-banner");
+  if (!banner) return;
+  const sync = () => {
+    banner.hidden = navigator.onLine !== false;
+  };
+  window.addEventListener("online", sync);
+  window.addEventListener("offline", sync);
+  sync();
+}
+
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const isLocal =
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1" ||
+    location.hostname === "[::1]";
+  if (location.protocol !== "https:" && !isLocal) return;
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then((reg) => {
+        reg.addEventListener("updatefound", () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener("statechange", () => {
+            if (installing.state === "installed" && navigator.serviceWorker.controller) {
+              // 新版 App Shell 已就緒；不強制重整以免中斷使用者檢測，下次重開即套用最新版
+              console.info("Link Inspector PWA update ready.");
+            }
+          });
+        });
+      })
+      .catch(() => {});
+  });
+}
+
+function applySharedInput() {
+  const params = new URLSearchParams(window.location.search);
+  const shouldFocus = params.get("focus") === "input";
+  const parts = [];
+  for (const key of ["title", "text", "url"]) {
+    const val = (params.get(key) || "").trim();
+    if (val && !parts.includes(val)) parts.push(val);
+  }
+  if (!parts.length && !shouldFocus) return;
+  const input = $("input-text");
+  if (input && parts.length) {
+    input.value = parts.join("\n").slice(0, 6000);
+    autoResizeTextarea(input);
+  }
+  if (input && (shouldFocus || parts.length)) {
+    input.focus();
+  }
+  params.delete("title");
+  params.delete("text");
+  params.delete("url");
+  params.delete("focus");
+  const nextQuery = params.toString();
+  const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}${window.location.hash}`;
+  window.history.replaceState(null, "", nextUrl);
+}
+
 function autoResizeTextarea(el) {
   el.style.height = "auto";
   el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
@@ -1413,6 +1603,10 @@ function init() {
   }
 
   setupUnlockControls();
+  setupInstallControls();
+  setupNetworkStatus();
+  registerServiceWorker();
+  applySharedInput();
   loadConfig();
 }
 

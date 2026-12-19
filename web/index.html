@@ -2,15 +2,25 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>連結與訊息風險檢測</title>
   <meta name="description" content="以獨立無頭瀏覽器被動展開短網址、查驗網域註冊天數與外部情資，並深度檢測頁面詐騙與釣魚特徵。">
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#0b0c11">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Link Inspector">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/static/icons/icon-512.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/app.css?v=20261215b">
-  <script type="module" src="/static/app.js?v=20261215b"></script>
+  <link rel="stylesheet" href="/static/app.css?v=20261219b">
+  <script type="module" src="/static/app.js?v=20261219b"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要內容</a>
@@ -22,6 +32,7 @@
         <span>Link Inspector</span>
       </span>
       <nav class="header-nav" aria-label="頁首導覽">
+        <button id="install-trigger" class="nav-link nav-btn nav-btn-install" type="button" hidden>安裝 App</button>
         <button id="auth-trigger" class="nav-link nav-btn" type="button" hidden>解鎖 API</button>
         <a class="nav-link" href="/notices">授權聲明</a>
       </nav>
@@ -89,6 +100,7 @@
       <p id="status" class="status-line" role="status" aria-live="polite" hidden></p>
     </section>
 
+    <p id="offline-banner" class="alert-bar offline-bar" role="status" aria-live="polite" hidden>目前為離線狀態；介面可正常開啟，檢測連結需恢復網路連線後才能執行。</p>
     <div id="error-panel" class="alert-bar" role="alert" hidden></div>
 
     <div id="results" class="results" hidden>
@@ -214,6 +226,18 @@
     </div>
 
     <p id="unlock-status" class="unlock-status" role="status" aria-live="polite" hidden></p>
+  </dialog>
+
+  <dialog id="install-dialog" class="unlock-dialog install-dialog" closedby="any" aria-labelledby="install-dialog-title">
+    <div class="preview-dialog-head">
+      <span id="install-dialog-title" class="preview-dialog-title">安裝到手機主畫面</span>
+      <form method="dialog">
+        <button type="submit" class="btn-ghost">關閉</button>
+      </form>
+    </div>
+    <p id="install-dialog-desc" class="unlock-desc">將 Link Inspector 加入主畫面後，可像原生 App 一樣從桌面直接開啟。</p>
+    <ol id="install-steps" class="install-steps"></ol>
+    <p id="install-note" class="install-note"></p>
   </dialog>
 
   <footer class="site-footer">

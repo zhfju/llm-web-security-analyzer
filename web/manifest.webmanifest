@@ -1,0 +1,66 @@
+{
+  "name": "Link Inspector · 連結與訊息風險檢測",
+  "short_name": "Link Inspector",
+  "description": "以獨立無頭瀏覽器被動展開短網址、查驗網域註冊天數與外部情資，並深度檢測頁面詐騙與釣魚特徵。",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0c11",
+  "theme_color": "#0b0c11",
+  "lang": "zh-Hant",
+  "dir": "ltr",
+  "categories": ["security", "utilities"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/static/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "檢測新連結",
+      "short_name": "新檢測",
+      "description": "開啟並聚焦於網址或簡訊輸入框",
+      "url": "/?focus=input",
+      "icons": [
+        {
+          "src": "/static/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}

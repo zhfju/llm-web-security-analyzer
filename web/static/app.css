@@ -126,7 +126,14 @@ a:hover {
 
 @media (max-width: 640px) {
   .container {
-    inline-size: calc(100% - 1.75rem);
+    inline-size: calc(100% - 1.75rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  }
+}
+
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: contain;
   }
 }
 
@@ -193,7 +200,9 @@ a:hover {
 
 /* Header & Footer */
 .site-header {
+  background: var(--canvas);
   border-block-end: 1px solid var(--rule);
+  padding-block-start: env(safe-area-inset-top, 0px);
 }
 
 .header-inner {
@@ -235,7 +244,7 @@ main {
 
 .site-footer {
   border-block-start: 1px solid var(--rule);
-  padding-block: 1.5rem;
+  padding-block: 1.5rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -1320,18 +1329,55 @@ details:not([open])::details-content {
   display: inline-flex;
   align-items: center;
   gap: 1.15rem;
+  flex: none;
+}
+
+.nav-link {
+  white-space: nowrap;
 }
 
 .nav-btn {
   padding: 0;
   background: none;
   border: 0;
-  font: inherit;
+  font-family: inherit;
+  font-size: 0.825rem;
+  line-height: inherit;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.nav-btn-install {
+  color: var(--accent);
+}
+
+.nav-btn-install:hover {
+  color: var(--accent-hover);
 }
 
 .nav-btn.is-unlocked {
   color: var(--ok);
+}
+
+@media (max-width: 640px) {
+  .header-inner {
+    gap: 0.65rem;
+  }
+  .header-nav {
+    gap: 0.8rem;
+  }
+  .brand {
+    font-size: 0.8125rem;
+  }
+  .nav-link,
+  .nav-btn {
+    font-size: 0.78rem;
+  }
+}
+
+.offline-bar {
+  border-color: rgba(251, 191, 36, 0.35);
+  color: var(--warn);
 }
 
 .preview-dialog,
@@ -1429,5 +1475,31 @@ details:not([open])::details-content {
 
 .unlock-status.is-ok {
   color: var(--ok);
+}
+
+/* Install Guide Dialog */
+.install-steps {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  list-style: decimal;
+  display: grid;
+  gap: 0.55rem;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.install-steps li::marker {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+.install-note {
+  margin: 1rem 0 0;
+  padding-block-start: 0.8rem;
+  border-block-start: 1px solid var(--rule);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  color: var(--muted);
 }
 
